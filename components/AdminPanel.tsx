@@ -7,6 +7,7 @@ import * as XLSX from 'xlsx';
 import {
   BarChart3,
   CheckCircle2,
+  Download,
   ExternalLink,
   Home,
   Lock,
@@ -26,11 +27,13 @@ import {
   importVotersAction,
   toggleEventStatusAction,
 } from '@/app/actions';
+import type { AppSettings } from '@/lib/app-settings';
 import SchoolBrand from './SchoolBrand';
 import EventQrCard from './EventQrCard';
 import ExportExcelButton from './ExportExcelButton';
 import VoterHelpDesk from './VoterHelpDesk';
 import CandidateManager, { type ManagedCandidate } from './CandidateManager';
+import SchoolSettingsCard from './SchoolSettingsCard';
 import EventDangerZone from './EventDangerZone';
 
 type EventItem = { id: string; title: string; slug: string; is_open: boolean };
@@ -41,6 +44,7 @@ type Props = {
   events: EventItem[];
   activeEvent: EventItem | null;
   candidates: ManagedCandidate[];
+  schoolSettings: AppSettings;
   stats: {
     candidateCount: number;
     totalVoters: number;
@@ -49,9 +53,16 @@ type Props = {
   };
 };
 
-export default function AdminPanel({ events, activeEvent, candidates, stats }: Props) {
+export default function AdminPanel({
+  events,
+  activeEvent,
+  candidates,
+  schoolSettings: initialSchoolSettings,
+  stats,
+}: Props) {
   const router = useRouter();
   const [pin, setPin] = useState('');
+  const [schoolSettings, setSchoolSettings] = useState<AppSettings>(initialSchoolSettings);
   const [isOpen, setIsOpen] = useState(activeEvent?.is_open ?? false);
   const [tab, setTab] = useState<'candidates' | 'voters'>('candidates');
   const [activeNav, setActiveNav] = useState<'overview' | 'events' | 'candidates' | 'voters' | 'settings'>('overview');
@@ -204,6 +215,41 @@ export default function AdminPanel({ events, activeEvent, candidates, stats }: P
     setBusy(false);
   }
 
+  function handleDownloadTemplate(format: 'xlsx' | 'csv') {
+    const isCandidateTab = tab === 'candidates';
+    const sampleRows = isCandidateTab
+      ? [
+          { candidate_no: '1', name: 'นายธนภัทร ใจดี', detail: 'ม.6/2', image_url: '' },
+          { candidate_no: '2', name: 'นางสาวพัชราภรณ์ สุขใจ', detail: 'ม.5/1', image_url: '' },
+        ]
+      : [
+          { student_id: '15423', verify_code: '0508', classroom: 'ม.6/1' },
+          { student_id: '15424', verify_code: '1209', classroom: 'ม.6/1' },
+        ];
+
+    const ws = XLSX.utils.json_to_sheet(sampleRows);
+    const baseName = isCandidateTab ? 'template-candidates' : 'template-voters';
+
+    if (format === 'xlsx') {
+      ws['!cols'] = isCandidateTab
+        ? [{ wch: 14 }, { wch: 28 }, { wch: 16 }, { wch: 32 }]
+        : [{ wch: 16 }, { wch: 16 }, { wch: 16 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, isCandidateTab ? 'candidates' : 'voters');
+      XLSX.writeFile(wb, `${baseName}.xlsx`);
+      return;
+    }
+
+    const csvText = '\uFEFF' + XLSX.utils.sheet_to_csv(ws);
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${baseName}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   function jumpToSection(
     navKey: 'overview' | 'events' | 'candidates' | 'voters' | 'settings',
     elementId: string,
@@ -222,7 +268,10 @@ export default function AdminPanel({ events, activeEvent, candidates, stats }: P
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <Link href="/" className="min-w-0">
-            <SchoolBrand />
+            <SchoolBrand
+              schoolName={schoolSettings.schoolName}
+              logoUrl={schoolSettings.logoUrl}
+            />
           </Link>
           <button
             type="button"
@@ -301,7 +350,7 @@ export default function AdminPanel({ events, activeEvent, candidates, stats }: P
 
           <button
             type="button"
-            onClick={() => jumpToSection('settings', 'danger-zone')}
+            onClick={() => jumpToSection('settings', 'settings-section')}
             className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
               activeNav === 'settings'
                 ? 'bg-slate-100 text-slate-900'
@@ -650,7 +699,7 @@ export default function AdminPanel({ events, activeEvent, candidates, stats }: P
                         }}
                         onDragLeave={() => setIsDragging(false)}
                         onDrop={handleFileDrop}
-                        className={`flex min-h-[156px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-4 text-center transition ${
+                        className={`flex min-h-[140px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-4 text-center transition ${
                           isDragging
                             ? 'border-blue-500 bg-blue-50/70'
                             : 'border-slate-200 bg-slate-50/70 hover:border-blue-400 hover:bg-slate-50'
@@ -677,6 +726,30 @@ export default function AdminPanel({ events, activeEvent, candidates, stats }: P
                           className="hidden"
                         />
                       </label>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <span className="text-[11px] text-slate-500">
+                          ดาวน์โหลดไฟล์ตัวอย่าง:
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadTemplate('xlsx')}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50"
+                          >
+                            <Download className="h-3 w-3 text-emerald-600" />
+                            เทมเพลต .xlsx
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadTemplate('csv')}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50"
+                          >
+                            <Download className="h-3 w-3 text-blue-600" />
+                            เทมเพลต .csv
+                          </button>
+                        </div>
+                      </div>
                     </div>
 
                     {activeList.length > 0 && (
@@ -713,6 +786,12 @@ export default function AdminPanel({ events, activeEvent, candidates, stats }: P
                 onRequestImport={() =>
                   jumpToSection('candidates', 'import-section', 'candidates')
                 }
+              />
+
+              <SchoolSettingsCard
+                pin={pin}
+                settings={schoolSettings}
+                onUpdated={(next) => setSchoolSettings(next)}
               />
 
               {/* พื้นที่อันตราย */}

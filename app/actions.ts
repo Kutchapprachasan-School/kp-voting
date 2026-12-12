@@ -677,3 +677,74 @@ export async function addSingleCandidateAction(
     return { success: false as const, error: (err as Error).message };
   }
 }
+
+// 17. อัปเดตชื่อโรงเรียน
+export async function updateSchoolNameAction(pin: string, schoolName: string) {
+  try {
+    assertAdmin(pin);
+    const cleanName = schoolName.trim();
+    if (!cleanName) {
+      return { success: false as const, error: 'กรุณาระบุชื่อโรงเรียน' };
+    }
+
+    const { error } = await supabaseAdmin.from('app_settings').upsert(
+      {
+        id: 1,
+        school_name: cleanName,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'id' }
+    );
+
+    if (error) throw error;
+
+    revalidatePath('/', 'layout');
+    return { success: true as const, schoolName: cleanName };
+  } catch (err) {
+    return { success: false as const, error: (err as Error).message };
+  }
+}
+
+// 18. อัปโหลดโลโก้โรงเรียนขึ้น Storage (branding/school-logo.webp)
+export async function uploadSchoolLogoAction(formData: FormData) {
+  try {
+    const pin = String(formData.get('pin') || '');
+    const file = formData.get('file') as File | null;
+
+    assertAdmin(pin);
+    if (!file) {
+      return { success: false as const, error: 'กรุณาเลือกไฟล์รูปโลโก้' };
+    }
+
+    const arrayBuffer = await file.arrayBuffer();
+    const filePath = 'branding/school-logo.webp';
+
+    const { error: uploadError } = await supabaseAdmin.storage
+      .from('candidates')
+      .upload(filePath, Buffer.from(arrayBuffer), {
+        contentType: 'image/webp',
+        upsert: true,
+      });
+
+    if (uploadError) throw uploadError;
+
+    const { data: urlData } = supabaseAdmin.storage.from('candidates').getPublicUrl(filePath);
+    const publicUrl = `${urlData.publicUrl}?t=${Date.now()}`;
+
+    const { error: dbError } = await supabaseAdmin.from('app_settings').upsert(
+      {
+        id: 1,
+        logo_url: publicUrl,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'id' }
+    );
+
+    if (dbError) throw dbError;
+
+    revalidatePath('/', 'layout');
+    return { success: true as const, logoUrl: publicUrl };
+  } catch (err) {
+    return { success: false as const, error: (err as Error).message };
+  }
+}

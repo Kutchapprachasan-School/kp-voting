@@ -20,6 +20,8 @@ type Props = {
   eventSlug?: string;
   isOpen: boolean;
   candidates: Candidate[];
+  schoolName?: string;
+  logoUrl?: string | null;
 };
 
 export default function VotingBoard({
@@ -28,6 +30,8 @@ export default function VotingBoard({
   eventSlug,
   isOpen,
   candidates,
+  schoolName,
+  logoUrl,
 }: Props) {
   const [selected, setSelected] = useState<Candidate | null>(null);
   const [studentId, setStudentId] = useState('');
@@ -70,7 +74,7 @@ export default function VotingBoard({
       <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
           <Link href="/" className="min-w-0">
-            <SchoolBrand compact />
+            <SchoolBrand schoolName={schoolName} logoUrl={logoUrl} compact />
           </Link>
 
           <div className="relative">

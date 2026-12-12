@@ -82,6 +82,11 @@ alter table public.candidates enable row level security;
 alter table public.eligible_voters enable row level security;
 alter table public.votes enable row level security;
 
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant select on public.candidate_scores to service_role;
+
 -- 7. ฟังก์ชันโหวตแบบ Atomic Transaction (กันโหวตซ้ำ / Race Condition)
 create or replace function public.cast_vote(
   p_event_id uuid,
@@ -306,3 +311,20 @@ using (bucket_id = 'candidates');
 insert into public.events (title, slug, is_open)
 select 'ประกวดดาว-เดือน ประจำปีการศึกษา 2569', 'star-2569', true
 where not exists (select 1 from public.events);
+
+-- 10. ตารางตั้งค่าโรงเรียน (ชื่อและโลโก้โรงเรียน)
+create table if not exists public.app_settings (
+  id integer primary key default 1 check (id = 1),
+  school_name text not null default 'โรงเรียนวิทยาคม',
+  logo_url text,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.app_settings enable row level security;
+grant all on table public.app_settings to service_role;
+
+insert into public.app_settings (id, school_name)
+values (1, 'โรงเรียนวิทยาคม')
+on conflict (id) do nothing;
+
+notify pgrst, 'reload schema';

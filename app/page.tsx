@@ -1,22 +1,26 @@
 import Link from 'next/link';
 import { ChevronRight, ShieldCheck } from 'lucide-react';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { getAppSettings } from '@/lib/app-settings';
 import SchoolBrand from '@/components/SchoolBrand';
 
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const { data: events } = await supabaseAdmin
-    .from('events')
-    .select('id, title, slug, is_open')
-    .order('is_open', { ascending: false })
-    .order('created_at', { ascending: false });
+  const [{ data: events }, settings] = await Promise.all([
+    supabaseAdmin
+      .from('events')
+      .select('id, title, slug, is_open')
+      .order('is_open', { ascending: false })
+      .order('created_at', { ascending: false }),
+    getAppSettings(),
+  ]);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="sticky top-0 z-10 border-b border-slate-200/80 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
-          <SchoolBrand compact />
+          <SchoolBrand schoolName={settings.schoolName} logoUrl={settings.logoUrl} compact />
           <Link
             href="/admin"
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"

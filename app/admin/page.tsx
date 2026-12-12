@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { getAppSettings } from '@/lib/app-settings';
 import AdminPanel from '@/components/AdminPanel';
 
 export const dynamic = 'force-dynamic';
@@ -10,10 +11,13 @@ export default async function AdminPage({
 }) {
   const params = await searchParams;
 
-  const { data: events } = await supabaseAdmin
-    .from('events')
-    .select('id, title, slug, is_open, created_at')
-    .order('created_at', { ascending: false });
+  const [{ data: events }, schoolSettings] = await Promise.all([
+    supabaseAdmin
+      .from('events')
+      .select('id, title, slug, is_open, created_at')
+      .order('created_at', { ascending: false }),
+    getAppSettings(),
+  ]);
 
   const allEvents = events ?? [];
   const activeEvent =
@@ -25,6 +29,7 @@ export default async function AdminPage({
         events={[]}
         activeEvent={null}
         candidates={[]}
+        schoolSettings={schoolSettings}
         stats={{ candidateCount: 0, totalVoters: 0, votedCount: 0, totalVotes: 0 }}
       />
     );
@@ -64,6 +69,7 @@ export default async function AdminPage({
       events={allEvents}
       activeEvent={activeEvent}
       candidates={candidates}
+      schoolSettings={schoolSettings}
       stats={{
         candidateCount: candidates.length,
         totalVoters: totalVotersRes.count ?? 0,

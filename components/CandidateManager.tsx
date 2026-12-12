@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FileSpreadsheet, Pencil, Plus, RefreshCw, Star, Trash2, User } from 'lucide-react';
+import { FileSpreadsheet, ImagePlus, Pencil, Plus, RefreshCw, Star, Trash2, User } from 'lucide-react';
 import {
   addSingleCandidateAction,
   deleteCandidateAction,
@@ -304,7 +304,7 @@ export default function CandidateManager({
               >
                 <div className="flex gap-3">
                   {/* รูปแนวตั้งฝั่งซ้าย */}
-                  <div className="relative h-24 w-20 shrink-0 overflow-hidden rounded-lg bg-slate-100">
+                  <label className="relative block h-24 w-20 shrink-0 cursor-pointer overflow-hidden rounded-lg bg-slate-100 transition hover:opacity-90">
                     {c.image_url ? (
                       <img
                         src={c.image_url}
@@ -312,8 +312,9 @@ export default function CandidateManager({
                         className="h-full w-full object-cover object-top"
                       />
                     ) : (
-                      <div className="flex h-full items-center justify-center text-xs font-semibold text-slate-400">
-                        ไม่มีรูป
+                      <div className="flex h-full flex-col items-center justify-center gap-1 border border-dashed border-slate-300 rounded-lg text-[10px] font-semibold text-slate-500 hover:border-blue-400 hover:text-blue-600">
+                        <ImagePlus className="h-4 w-4" />
+                        <span>อัปโหลดรูป</span>
                       </div>
                     )}
                     <span
@@ -325,7 +326,14 @@ export default function CandidateManager({
                     >
                       #{c.candidate_no}
                     </span>
-                  </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingId === c.id}
+                      onChange={(e) => handleSelectImage(c, e.target.files?.[0])}
+                      className="hidden"
+                    />
+                  </label>
 
                   {/* ข้อมูลและคะแนนฝั่งขวา */}
                   <div className="min-w-0 flex-1 space-y-1">
