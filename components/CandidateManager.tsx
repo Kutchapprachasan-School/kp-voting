@@ -1,0 +1,532 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { FileSpreadsheet, Pencil, Plus, RefreshCw, Star, Trash2, User } from 'lucide-react';
+import {
+  addSingleCandidateAction,
+  deleteCandidateAction,
+  updateCandidateAction,
+  uploadCandidateImageAction,
+} from '@/app/actions';
+
+export type ManagedCandidate = {
+  id: string;
+  candidate_no: number;
+  name: string;
+  detail: string | null;
+  image_url: string | null;
+  total_votes: number;
+};
+
+type Props = {
+  pin: string;
+  eventId: string;
+  eventSlug: string;
+  isOpen: boolean;
+  initialCandidates: ManagedCandidate[];
+  onRequestImport?: () => void;
+};
+
+async function compressToWebP(file: File, maxWidth = 800): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, maxWidth / bitmap.width);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('แปลงรูปไม่สำเร็จ'))),
+      'image/webp',
+      0.82
+    );
+  });
+}
+
+export default function CandidateManager({
+  pin,
+  eventId,
+  eventSlug,
+  isOpen,
+  initialCandidates,
+  onRequestImport,
+}: Props) {
+  const router = useRouter();
+  const [candidates, setCandidates] = useState(initialCandidates);
+  const [uploadingId, setUploadingId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Modal แก้ไขผู้เข้าประกวด
+  const [editing, setEditing] = useState<ManagedCandidate | null>(null);
+  const [editNo, setEditNo] = useState('');
+  const [editName, setEditName] = useState('');
+  const [editDetail, setEditDetail] = useState('');
+
+  // Modal เพิ่มผู้เข้าประกวดรายคน
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [addNo, setAddNo] = useState('');
+  const [addName, setAddName] = useState('');
+  const [addDetail, setAddDetail] = useState('');
+  const [addingSingle, setAddingSingle] = useState(false);
+
+  useEffect(() => {
+    setCandidates(initialCandidates);
+  }, [initialCandidates]);
+
+  // คำนวณอันดับคะแนนจริง (แสดงอันดับเฉพาะเมื่อมีผลโหวต > 0)
+  const rankById = useMemo(() => {
+    const map = new Map<string, number>();
+    const sorted = [...candidates].sort(
+      (a, b) => b.total_votes - a.total_votes || a.candidate_no - b.candidate_no
+    );
+    sorted.forEach((c, idx) => {
+      if (c.total_votes > 0) {
+        map.set(c.id, idx + 1);
+      }
+    });
+    return map;
+  }, [candidates]);
+
+  function openAddModal() {
+    const nextNo =
+      candidates.length > 0
+        ? Math.max(...candidates.map((c) => c.candidate_no)) + 1
+        : 1;
+    setMsg(null);
+    setAddNo(String(nextNo));
+    setAddName('');
+    setAddDetail('');
+    setShowAddModal(true);
+  }
+
+  async function handleAddSingle(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pin) return setMsg({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนเพิ่มผู้เข้าประกวด' });
+
+    setAddingSingle(true);
+    const res = await addSingleCandidateAction(pin, {
+      eventId,
+      eventSlug,
+      candidateNo: Number(addNo),
+      name: addName,
+      detail: addDetail,
+    });
+    setAddingSingle(false);
+
+    if (!res.success) {
+      setMsg({ type: 'err', text: res.error || 'เพิ่มผู้เข้าประกวดไม่สำเร็จ' });
+      return;
+    }
+
+    setCandidates((prev) =>
+      [...prev, res.candidate].sort((a, b) => a.candidate_no - b.candidate_no)
+    );
+    setShowAddModal(false);
+    setMsg({ type: 'ok', text: `เพิ่มผู้เข้าประกวดหมายเลข ${addNo} เรียบร้อยแล้ว` });
+    router.refresh();
+  }
+
+  function openEditModal(c: ManagedCandidate) {
+    setMsg(null);
+    setEditing(c);
+    setEditNo(String(c.candidate_no));
+    setEditName(c.name);
+    setEditDetail(c.detail ?? '');
+  }
+
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    if (!pin) return setMsg({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนแก้ไขข้อมูล' });
+
+    setBusyId(editing.id);
+    const res = await updateCandidateAction(pin, {
+      eventId,
+      eventSlug,
+      candidateId: editing.id,
+      candidateNo: Number(editNo),
+      name: editName,
+      detail: editDetail,
+    });
+    setBusyId(null);
+
+    if (!res.success) {
+      setMsg({ type: 'err', text: res.error || 'แก้ไขข้อมูลไม่สำเร็จ' });
+      return;
+    }
+
+    setCandidates((prev) =>
+      prev
+        .map((c) =>
+          c.id === editing.id
+            ? {
+                ...c,
+                candidate_no: Number(editNo),
+                name: editName.trim(),
+                detail: editDetail.trim() || null,
+              }
+            : c
+        )
+        .sort((a, b) => a.candidate_no - b.candidate_no)
+    );
+    setEditing(null);
+    setMsg({ type: 'ok', text: `อัปเดตข้อมูลหมายเลข ${editNo} เรียบร้อยแล้ว` });
+    router.refresh();
+  }
+
+  async function handleDelete(c: ManagedCandidate) {
+    if (!pin) return setMsg({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนลบรายชื่อ' });
+    if (isOpen) return setMsg({ type: 'err', text: 'กรุณาปิดรับโหวตก่อนลบรายชื่อผู้เข้าประกวด' });
+
+    const confirmed = window.confirm(
+      `ยืนยันการลบผู้เข้าประกวด "หมายเลข ${c.candidate_no} — ${c.name}" หรือไม่?`
+    );
+    if (!confirmed) return;
+
+    setBusyId(c.id);
+    setMsg(null);
+
+    const res = await deleteCandidateAction(pin, {
+      eventId,
+      eventSlug,
+      candidateId: c.id,
+    });
+    setBusyId(null);
+
+    if (!res.success) {
+      setMsg({ type: 'err', text: res.error || 'ลบไม่สำเร็จ' });
+      return;
+    }
+
+    setCandidates((prev) => prev.filter((item) => item.id !== c.id));
+    setMsg({ type: 'ok', text: `ลบหมายเลข ${c.candidate_no} (${c.name}) เรียบร้อยแล้ว` });
+    router.refresh();
+  }
+
+  async function handleSelectImage(c: ManagedCandidate, file?: File) {
+    if (!file) return;
+    if (!pin) return setMsg({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนอัปโหลดรูป' });
+
+    setUploadingId(c.id);
+    setMsg(null);
+    try {
+      const webpBlob = await compressToWebP(file);
+      const formData = new FormData();
+      formData.append('pin', pin);
+      formData.append('eventId', eventId);
+      formData.append('candidateId', c.id);
+      formData.append('candidateNo', String(c.candidate_no));
+      formData.append(
+        'file',
+        new File([webpBlob], `c-${c.candidate_no}.webp`, { type: 'image/webp' })
+      );
+
+      const res = await uploadCandidateImageAction(formData);
+      if (!res.success || !res.imageUrl) {
+        setMsg({ type: 'err', text: `เบอร์ ${c.candidate_no} ผิดพลาด: ${res.error}` });
+      } else {
+        setCandidates((prev) =>
+          prev.map((item) => (item.id === c.id ? { ...item, image_url: res.imageUrl! } : item))
+        );
+        setMsg({ type: 'ok', text: `อัปโหลดรูปหมายเลข ${c.candidate_no} สำเร็จ` });
+      }
+    } catch (err) {
+      setMsg({ type: 'err', text: (err as Error).message });
+    } finally {
+      setUploadingId(null);
+    }
+  }
+
+  return (
+    <section
+      id="candidates-section"
+      className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-bold text-slate-900 sm:text-base">
+            จัดการผู้เข้าประกวดและรูปภาพ ({candidates.length} รายการ)
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            อัปโหลดรูป (แปลงเป็น WebP อัตโนมัติ), แก้ไขข้อมูลรายคน หรือลบรายชื่อเมื่อปิดรับโหวต
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            เพิ่มผู้เข้าประกวด
+          </button>
+          {onRequestImport && (
+            <button
+              type="button"
+              onClick={onRequestImport}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              นำเข้าจาก Excel
+            </button>
+          )}
+        </div>
+      </div>
+
+      {msg && (
+        <div
+          className={`mt-3 rounded-xl px-3.5 py-2.5 text-xs font-medium ${
+            msg.type === 'ok' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+          }`}
+        >
+          {msg.text}
+        </div>
+      )}
+
+      {candidates.length === 0 ? (
+        <div className="mt-4 rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
+          ยังไม่มีรายชื่อผู้เข้าประกวด กด &ldquo;+ เพิ่มผู้เข้าประกวด&rdquo; หรือนำเข้าจาก Excel ด้านบน
+        </div>
+      ) : (
+        <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+          {candidates.map((c) => {
+            const rank = rankById.get(c.id);
+            return (
+              <div
+                key={c.id}
+                className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200/80 bg-white p-3 transition hover:border-slate-300"
+              >
+                <div className="flex gap-3">
+                  {/* รูปแนวตั้งฝั่งซ้าย */}
+                  <div className="relative h-24 w-20 shrink-0 overflow-hidden rounded-lg bg-slate-100">
+                    {c.image_url ? (
+                      <img
+                        src={c.image_url}
+                        alt={c.name}
+                        className="h-full w-full object-cover object-top"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-xs font-semibold text-slate-400">
+                        ไม่มีรูป
+                      </div>
+                    )}
+                    <span
+                      className={`absolute left-1.5 top-1.5 rounded-md px-1.5 py-0.5 text-[10px] font-bold shadow-xs ${
+                        rank === 1
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-white/90 text-slate-700'
+                      }`}
+                    >
+                      #{c.candidate_no}
+                    </span>
+                  </div>
+
+                  {/* ข้อมูลและคะแนนฝั่งขวา */}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <h3 className="line-clamp-2 text-xs font-bold leading-snug text-slate-900">
+                      หมายเลข {c.candidate_no} — {c.name}
+                    </h3>
+                    <p className="flex items-center gap-1 truncate text-[11px] text-slate-500">
+                      <User className="h-3 w-3 shrink-0 text-slate-400" />
+                      <span className="truncate">{c.detail || '-'}</span>
+                    </p>
+                    <div className="pt-0.5">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        <Star className="h-3 w-3 fill-emerald-500 text-emerald-600" />
+                        {c.total_votes.toLocaleString()} คะแนน
+                        {rank && rank <= 3 ? ` (อันดับ ${rank})` : ''}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* แถวปุ่มดำเนินการ 3 ปุ่ม */}
+                <div className="grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-2.5">
+                  <label className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white py-1.5 text-[11px] font-medium text-slate-700 transition hover:bg-slate-50">
+                    <RefreshCw
+                      className={`h-3 w-3 ${uploadingId === c.id ? 'animate-spin text-blue-600' : 'text-slate-500'}`}
+                    />
+                    <span>{uploadingId === c.id ? 'กำลัง...' : 'เปลี่ยนรูป'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingId === c.id}
+                      onChange={(e) => handleSelectImage(c, e.target.files?.[0])}
+                      className="hidden"
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(c)}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white py-1.5 text-[11px] font-medium text-slate-700 transition hover:bg-slate-50"
+                  >
+                    <Pencil className="h-3 w-3 text-slate-500" />
+                    <span>แก้ไข</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isOpen || busyId === c.id}
+                    onClick={() => handleDelete(c)}
+                    title={isOpen ? 'ปิดรับโหวตก่อนลบ' : 'ลบผู้เข้าประกวด'}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-rose-200 bg-white py-1.5 text-[11px] font-medium text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>{busyId === c.id ? '...' : 'ลบ'}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modal เพิ่มผู้เข้าประกวดรายคน */}
+      {showAddModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-candidate-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
+            <h3 id="add-candidate-title" className="text-base font-bold text-slate-900">
+              เพิ่มผู้เข้าประกวดใหม่
+            </h3>
+            <form onSubmit={handleAddSingle} className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">หมายเลข</label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={addNo}
+                  onChange={(e) => setAddNo(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  ชื่อผู้เข้าประกวด
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={addName}
+                  onChange={(e) => setAddName(e.target.value)}
+                  placeholder="เช่น นายธนภัทร ใจดี"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  รายละเอียด (เช่น ห้องเรียน)
+                </label>
+                <input
+                  type="text"
+                  value={addDetail}
+                  onChange={(e) => setAddDetail(e.target.value)}
+                  placeholder="เช่น ม.6/2"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="flex-1 rounded-xl border border-slate-200 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={addingSingle}
+                  className="flex-1 rounded-xl bg-blue-600 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                >
+                  {addingSingle ? 'กำลังบันทึก...' : 'เพิ่มผู้เข้าประกวด'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal แก้ไขผู้เข้าประกวด */}
+      {editing && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-candidate-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
+            <h3 id="edit-candidate-title" className="text-base font-bold text-slate-900">
+              แก้ไขข้อมูลผู้เข้าประกวด
+            </h3>
+            <form onSubmit={handleSaveEdit} className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">หมายเลข</label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={editNo}
+                  onChange={(e) => setEditNo(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  ชื่อผู้เข้าประกวด
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  รายละเอียด (เช่น ห้องเรียน)
+                </label>
+                <input
+                  type="text"
+                  value={editDetail}
+                  onChange={(e) => setEditDetail(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditing(null)}
+                  className="flex-1 rounded-xl border border-slate-200 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={busyId === editing.id}
+                  className="flex-1 rounded-xl bg-blue-600 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                >
+                  {busyId === editing.id ? 'กำลังบันทึก...' : 'บันทึกการแก้ไข'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
