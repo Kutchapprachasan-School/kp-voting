@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FileSpreadsheet, ImagePlus, Pencil, Plus, RefreshCw, Star, Trash2, User } from 'lucide-react';
+import { FileSpreadsheet, ImagePlus, Images, Pencil, Plus, RefreshCw, Star, Trash2, User } from 'lucide-react';
 import {
   addSingleCandidateAction,
   deleteCandidateAction,
@@ -27,6 +27,14 @@ type Props = {
   initialCandidates: ManagedCandidate[];
   onRequestImport?: () => void;
 };
+
+function extractCandidateNoFromFilename(filename: string): number | null {
+  const stem = filename.replace(/\.[^.]+$/, '');
+  const match = stem.match(/\d+/);
+  if (!match) return null;
+  const num = Number(match[0]);
+  return Number.isInteger(num) && num > 0 ? num : null;
+}
 
 async function compressToWebP(file: File, maxWidth = 800): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
@@ -58,6 +66,7 @@ export default function CandidateManager({
   const router = useRouter();
   const [candidates, setCandidates] = useState(initialCandidates);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
+  const [bulkProgress, setBulkProgress] = useState<{ current: number; total: number } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -208,6 +217,28 @@ export default function CandidateManager({
     router.refresh();
   }
 
+  async function uploadSingleCandidatePhoto(
+    c: ManagedCandidate,
+    file: File
+  ): Promise<{ ok: true; imageUrl: string } | { ok: false; error: string }> {
+    const webpBlob = await compressToWebP(file);
+    const formData = new FormData();
+    formData.append('pin', pin);
+    formData.append('eventId', eventId);
+    formData.append('candidateId', c.id);
+    formData.append('candidateNo', String(c.candidate_no));
+    formData.append(
+      'file',
+      new File([webpBlob], `c-${c.candidate_no}.webp`, { type: 'image/webp' })
+    );
+
+    const res = await uploadCandidateImageAction(formData);
+    if (!res.success || !res.imageUrl) {
+      return { ok: false, error: res.error || 'อัปโหลดไม่สำเร็จ' };
+    }
+    return { ok: true, imageUrl: res.imageUrl };
+  }
+
   async function handleSelectImage(c: ManagedCandidate, file?: File) {
     if (!file) return;
     if (!pin) return setMsg({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนอัปโหลดรูป' });
@@ -215,23 +246,12 @@ export default function CandidateManager({
     setUploadingId(c.id);
     setMsg(null);
     try {
-      const webpBlob = await compressToWebP(file);
-      const formData = new FormData();
-      formData.append('pin', pin);
-      formData.append('eventId', eventId);
-      formData.append('candidateId', c.id);
-      formData.append('candidateNo', String(c.candidate_no));
-      formData.append(
-        'file',
-        new File([webpBlob], `c-${c.candidate_no}.webp`, { type: 'image/webp' })
-      );
-
-      const res = await uploadCandidateImageAction(formData);
-      if (!res.success || !res.imageUrl) {
-        setMsg({ type: 'err', text: `เบอร์ ${c.candidate_no} ผิดพลาด: ${res.error}` });
+      const result = await uploadSingleCandidatePhoto(c, file);
+      if (!result.ok) {
+        setMsg({ type: 'err', text: `เบอร์ ${c.candidate_no} ผิดพลาด: ${result.error}` });
       } else {
         setCandidates((prev) =>
-          prev.map((item) => (item.id === c.id ? { ...item, image_url: res.imageUrl! } : item))
+          prev.map((item) => (item.id === c.id ? { ...item, image_url: result.imageUrl } : item))
         );
         setMsg({ type: 'ok', text: `อัปโหลดรูปหมายเลข ${c.candidate_no} สำเร็จ` });
       }
@@ -240,6 +260,84 @@ export default function CandidateManager({
     } finally {
       setUploadingId(null);
     }
+  }
+
+  async function handleBulkImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const fileList = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (!fileList.length) return;
+
+    if (!pin) {
+      setMsg({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนอัปโหลดรูป' });
+      return;
+    }
+
+    const byNo = new Map<number, ManagedCandidate>();
+    for (const c of candidates) {
+      byNo.set(c.candidate_no, c);
+    }
+
+    const matched: { file: File; candidate: ManagedCandidate }[] = [];
+    const unmatched: string[] = [];
+
+    for (const file of fileList) {
+      const no = extractCandidateNoFromFilename(file.name);
+      const target = no ? byNo.get(no) : undefined;
+      if (target) {
+        matched.push({ file, candidate: target });
+      } else {
+        unmatched.push(file.name);
+      }
+    }
+
+    if (!matched.length) {
+      setMsg({
+        type: 'err',
+        text: `ไม่พบไฟล์ที่ตรงกับหมายเลขผู้สมัคร (${unmatched.slice(0, 5).join(', ')}) — กรุณาตั้งชื่อไฟล์ให้มีเลขเบอร์ เช่น 1.jpg, 02.png, เบอร์3.jpg`,
+      });
+      return;
+    }
+
+    setMsg(null);
+    setBulkProgress({ current: 0, total: matched.length });
+
+    let succeeded = 0;
+    const failed: string[] = [];
+
+    for (let i = 0; i < matched.length; i++) {
+      const { file, candidate } = matched[i];
+      setBulkProgress({ current: i + 1, total: matched.length });
+      setUploadingId(candidate.id);
+      try {
+        const result = await uploadSingleCandidatePhoto(candidate, file);
+        if (result.ok) {
+          succeeded++;
+          setCandidates((prev) =>
+            prev.map((item) =>
+              item.id === candidate.id ? { ...item, image_url: result.imageUrl } : item
+            )
+          );
+        } else {
+          failed.push(`#${candidate.candidate_no} (${result.error})`);
+        }
+      } catch (err) {
+        failed.push(`#${candidate.candidate_no} (${(err as Error).message})`);
+      } finally {
+        setUploadingId(null);
+      }
+    }
+
+    setBulkProgress(null);
+
+    const parts = [`อัปโหลดสำเร็จ ${succeeded}/${matched.length} รูป`];
+    if (unmatched.length) parts.push(`ข้ามไฟล์ไม่ตรงเบอร์ ${unmatched.length} ไฟล์ (${unmatched.slice(0, 3).join(', ')})`);
+    if (failed.length) parts.push(`ล้มเหลว ${failed.length} ไฟล์: ${failed.slice(0, 2).join(', ')}`);
+
+    setMsg({
+      type: succeeded > 0 && !failed.length ? 'ok' : 'err',
+      text: parts.join(' • '),
+    });
+    router.refresh();
   }
 
   return (
@@ -253,11 +351,31 @@ export default function CandidateManager({
             จัดการผู้เข้าประกวดและรูปภาพ ({candidates.length} รายการ)
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            อัปโหลดรูป (แปลงเป็น WebP อัตโนมัติ), แก้ไขข้อมูลรายคน หรือลบรายชื่อเมื่อปิดรับโหวต
+            อัปโหลดทีละรูปหรือหลายรูปพร้อมกัน (ตั้งชื่อไฟล์ให้มีเลขเบอร์ เช่น 1.jpg, 02.png, เบอร์3.jpg) ระบบย่อเป็น WebP อัตโนมัติ
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <label
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 ${
+              bulkProgress || !candidates.length ? 'pointer-events-none opacity-50' : ''
+            }`}
+          >
+            <Images className="h-3.5 w-3.5" />
+            <span>
+              {bulkProgress
+                ? `กำลังอัปโหลด ${bulkProgress.current}/${bulkProgress.total}`
+                : 'อัปโหลดหลายรูป'}
+            </span>
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              disabled={bulkProgress !== null || !candidates.length}
+              onChange={handleBulkImageUpload}
+              className="hidden"
+            />
+          </label>
           <button
             type="button"
             onClick={openAddModal}
@@ -278,6 +396,25 @@ export default function CandidateManager({
           )}
         </div>
       </div>
+
+      {bulkProgress && (
+        <div className="mt-3 space-y-1.5 rounded-xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5">
+          <div className="flex items-center justify-between text-xs font-semibold text-blue-800">
+            <span>กำลังย่อรูป WebP และอัปโหลดอัตโนมัติ...</span>
+            <span className="tabular-nums">
+              {bulkProgress.current} / {bulkProgress.total}
+            </span>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
+            <div
+              className="h-full rounded-full bg-blue-600 transition-all duration-300"
+              style={{
+                width: `${Math.round((bulkProgress.current / bulkProgress.total) * 100)}%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {msg && (
         <div
