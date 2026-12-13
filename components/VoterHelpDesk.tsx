@@ -129,7 +129,7 @@ export default function VoterHelpDesk({ pin, eventId }: Props) {
             จุดบริการแก้ปัญหาหน้างาน (ตรวจสอบสิทธิ์ / เพิ่มนักเรียนตกหล่น)
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            ค้นหาสถานะรหัสนักเรียน แก้ไขรหัสยืนยัน 4 หลัก หรือเพิ่มรายชื่อตกหล่นรายคนได้ทันที
+            ค้นหาสถานะรหัสนักเรียน แก้ไขรหัสยืนยัน หรือเพิ่มรายชื่อตกหล่นรายคนได้ทันที
           </p>
         </div>
 
@@ -152,6 +152,7 @@ export default function VoterHelpDesk({ pin, eventId }: Props) {
             <input
               type="text"
               inputMode="numeric"
+              pattern="[0-9]*"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="กรอกรหัสนักเรียน เช่น 15423"
@@ -235,7 +236,7 @@ export default function VoterHelpDesk({ pin, eventId }: Props) {
                           <input
                             type="text"
                             inputMode="numeric"
-                            maxLength={10}
+                            pattern="[0-9]*"
                             value={editVerifyCode}
                             onChange={(e) => setEditVerifyCode(e.target.value)}
                             placeholder="รหัสยืนยัน (เว้นว่างได้)"
@@ -281,6 +282,7 @@ export default function VoterHelpDesk({ pin, eventId }: Props) {
           <input
             type="text"
             inputMode="numeric"
+            pattern="[0-9]*"
             required
             value={newStudentId}
             onChange={(e) => setNewStudentId(e.target.value)}
@@ -291,11 +293,11 @@ export default function VoterHelpDesk({ pin, eventId }: Props) {
           <input
             type="text"
             inputMode="numeric"
-            maxLength={10}
+            pattern="[0-9]*"
             value={newVerifyCode}
             onChange={(e) => setNewVerifyCode(e.target.value)}
-            placeholder="รหัสยืนยัน (DDMM)"
-            aria-label="รหัสยืนยัน 4 หลัก"
+            placeholder="รหัสยืนยัน (เช่น 12345)"
+            aria-label="รหัสยืนยัน"
             className="rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-900 outline-none transition focus:border-blue-500"
           />
           <input

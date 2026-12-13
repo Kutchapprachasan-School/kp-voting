@@ -254,8 +254,8 @@ export default function AdminPanel({
           { candidate_no: '2', name: 'นางสาวพัชราภรณ์ สุขใจ', detail: 'ม.5/1', image_url: '' },
         ]
       : [
-          { student_id: '15423', verify_code: '0508', classroom: 'ม.6/1' },
-          { student_id: '15424', verify_code: '1209', classroom: 'ม.6/1' },
+          { student_id: '15423', verify_code: '12345', classroom: 'ม.6/1' },
+          { student_id: '15424', verify_code: '67890', classroom: 'ม.6/1' },
         ];
 
     const ws = XLSX.utils.json_to_sheet(sampleRows);

@@ -376,6 +376,8 @@ export default function VotingBoard({
                   id="vote-student-id"
                   type="text"
                   inputMode="numeric"
+                  pattern="[0-9]*"
+                  autoComplete="off"
                   required
                   value={studentId}
                   onChange={(e) => setStudentId(e.target.value)}
@@ -389,16 +391,17 @@ export default function VotingBoard({
                   htmlFor="vote-verify-code"
                   className="mb-1 block text-xs font-semibold text-slate-700"
                 >
-                  รหัสยืนยัน 4 หลัก (วันเดือนเกิด DDMM)
+                  รหัสยืนยัน
                 </label>
                 <input
                   id="vote-verify-code"
                   type="text"
                   inputMode="numeric"
-                  maxLength={4}
+                  pattern="[0-9]*"
+                  autoComplete="off"
                   value={verifyCode}
                   onChange={(e) => setVerifyCode(e.target.value)}
-                  placeholder="เช่น 0508 (เว้นว่างได้หากไม่ตั้งค่า)"
+                  placeholder="เช่น 12345 (เว้นว่างได้หากไม่ตั้งค่า)"
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-base text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
