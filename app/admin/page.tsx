@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ eventId?: string }>;
+  searchParams: Promise<{ eventId?: string; section?: string }>;
 }) {
   const schoolSettings = await getAppSettings();
   const isAuthed = await isAdminAuthenticated();
@@ -65,13 +65,15 @@ export default async function AdminPage({
         events={[]}
         activeEvent={null}
         candidates={[]}
+        classrooms={[]}
         schoolSettings={schoolSettings}
+        initialSection={params.section}
         stats={{ candidateCount: 0, totalVoters: 0, votedCount: 0, totalVotes: 0 }}
       />
     );
   }
 
-  const [candidatesRes, totalVotersRes, votedRes] = await Promise.all([
+  const [candidatesRes, totalVotersRes, votedRes, classroomRes] = await Promise.all([
     supabaseAdmin
       .from('candidate_scores')
       .select('id, candidate_no, name, detail, image_url, total_votes')
@@ -86,6 +88,7 @@ export default async function AdminPage({
       .select('id', { count: 'exact', head: true })
       .eq('event_id', activeEvent.id)
       .eq('has_voted', true),
+    supabaseAdmin.rpc('get_classroom_turnout', { p_event_id: activeEvent.id }),
   ]);
 
   const candidates = (candidatesRes.data ?? []).map((row) => ({
@@ -97,6 +100,20 @@ export default async function AdminPage({
     total_votes: Number(row.total_votes ?? 0),
   }));
 
+  const classrooms = ((classroomRes.data ?? []) as Record<string, unknown>[])
+    .map((row) => ({
+      classroom: String(row.classroom ?? 'ไม่ระบุห้องเรียน'),
+      total_students: Number(row.total_students ?? 0),
+      voted_count: Number(row.voted_count ?? 0),
+      not_voted_count: Number(row.not_voted_count ?? 0),
+      turnout_percent: Number(row.turnout_percent ?? 0),
+    }))
+    .sort((a, b) => {
+      if (a.classroom === 'ไม่ระบุห้องเรียน') return 1;
+      if (b.classroom === 'ไม่ระบุห้องเรียน') return -1;
+      return a.classroom.localeCompare(b.classroom, 'th', { numeric: true });
+    });
+
   const totalVotes = candidates.reduce((sum, c) => sum + c.total_votes, 0);
 
   return (
@@ -105,7 +122,9 @@ export default async function AdminPage({
       events={allEvents}
       activeEvent={activeEvent}
       candidates={candidates}
+      classrooms={classrooms}
       schoolSettings={schoolSettings}
+      initialSection={params.section}
       stats={{
         candidateCount: candidates.length,
         totalVoters: totalVotersRes.count ?? 0,

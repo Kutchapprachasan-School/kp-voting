@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Medal } from 'lucide-react';
 
 type ScoreItem = {
   id: string;
@@ -132,6 +133,7 @@ export default function LiveScoreboard({ initialData }: { initialData: Scoreboar
           <div className="space-y-3">
             {data.scores.map((item, idx) => {
               const rank = idx + 1;
+              const isPodium = rank <= 3 && item.total_votes > 0;
               const barWidth = Math.max(4, Math.round((item.total_votes / maxVotes) * 100));
               const votePercent =
                 totalVotesCast > 0 ? ((item.total_votes / totalVotesCast) * 100).toFixed(1) : '0.0';
@@ -145,28 +147,43 @@ export default function LiveScoreboard({ initialData }: { initialData: Scoreboar
                       ? 'from-orange-400 to-amber-600'
                       : 'from-blue-500 to-indigo-500';
 
+              const medalLabel =
+                rank === 1 ? 'เหรียญทอง' : rank === 2 ? 'เหรียญเงิน' : rank === 3 ? 'เหรียญทองแดง' : '';
+
               return (
                 <div
                   key={item.id}
                   className={`flex items-center gap-4 rounded-2xl border p-3.5 transition-all duration-500 ${
-                    rank === 1
+                    rank === 1 && item.total_votes > 0
                       ? 'border-amber-400/50 bg-amber-500/10'
-                      : 'border-slate-800 bg-slate-900/70'
+                      : rank === 2 && item.total_votes > 0
+                        ? 'border-slate-500/50 bg-slate-400/10'
+                        : rank === 3 && item.total_votes > 0
+                          ? 'border-orange-400/40 bg-orange-500/10'
+                          : 'border-slate-800 bg-slate-900/70'
                   }`}
                 >
-                  {/* อันดับ */}
+                  {/* อันดับ / เหรียญรางวัล */}
                   <div
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg font-extrabold ${
-                      rank === 1
-                        ? 'bg-amber-400 text-slate-950'
-                        : rank === 2
-                          ? 'bg-slate-300 text-slate-950'
-                          : rank === 3
-                            ? 'bg-orange-400 text-slate-950'
+                    title={isPodium ? `อันดับ ${rank} (${medalLabel})` : `อันดับ ${rank}`}
+                    className={`relative flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl font-extrabold ${
+                      isPodium && rank === 1
+                        ? 'bg-gradient-to-br from-amber-300 via-yellow-400 to-amber-500 text-amber-950 ring-2 ring-amber-300/60'
+                        : isPodium && rank === 2
+                          ? 'bg-gradient-to-br from-slate-200 via-slate-300 to-slate-400 text-slate-900 ring-2 ring-slate-300/50'
+                          : isPodium && rank === 3
+                            ? 'bg-gradient-to-br from-orange-300 via-amber-500 to-orange-700 text-white ring-2 ring-orange-300/50'
                             : 'bg-slate-800 text-slate-300'
                     }`}
                   >
-                    {rank}
+                    {isPodium ? (
+                      <>
+                        <Medal className="h-5 w-5" strokeWidth={2.3} />
+                        <span className="text-[10px] leading-none font-black">{rank}</span>
+                      </>
+                    ) : (
+                      <span className="text-lg">{rank}</span>
+                    )}
                   </div>
 
                   {/* รูปโปรไฟล์ */}

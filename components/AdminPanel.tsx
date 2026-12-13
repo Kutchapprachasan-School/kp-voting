@@ -30,6 +30,7 @@ import {
   importVotersAction,
   toggleEventStatusAction,
   toggleScoreboardVisibilityAction,
+  type ClassroomTurnoutRow,
 } from '@/app/actions';
 import type { AppSettings } from '@/lib/app-settings';
 import SchoolBrand from './SchoolBrand';
@@ -39,6 +40,27 @@ import VoterHelpDesk from './VoterHelpDesk';
 import CandidateManager, { type ManagedCandidate } from './CandidateManager';
 import SchoolSettingsCard from './SchoolSettingsCard';
 import EventDangerZone from './EventDangerZone';
+import AdminStatsView from './AdminStatsView';
+
+type AdminSection = 'overview' | 'events' | 'candidates' | 'voters' | 'stats' | 'settings';
+
+const VALID_SECTIONS: AdminSection[] = [
+  'overview',
+  'events',
+  'candidates',
+  'voters',
+  'stats',
+  'settings',
+];
+
+const SECTION_TITLES: Record<AdminSection, string> = {
+  overview: 'ภาพรวมระบบ (Overview)',
+  events: 'จัดการงานประกวด (Events)',
+  candidates: 'จัดการผู้เข้าประกวด (Candidates)',
+  voters: 'รายชื่อนักเรียนและนำเข้าข้อมูล (Voters)',
+  stats: 'สถิติและผลคะแนน (Statistics)',
+  settings: 'ตั้งค่าข้อมูลโรงเรียน (Settings)',
+};
 
 type EventItem = {
   id: string;
@@ -54,7 +76,9 @@ type Props = {
   events: EventItem[];
   activeEvent: EventItem | null;
   candidates: ManagedCandidate[];
+  classrooms: ClassroomTurnoutRow[];
   schoolSettings: AppSettings;
+  initialSection?: string;
   stats: {
     candidateCount: number;
     totalVoters: number;
@@ -67,7 +91,9 @@ export default function AdminPanel({
   events,
   activeEvent,
   candidates,
+  classrooms,
   schoolSettings: initialSchoolSettings,
+  initialSection,
   stats,
 }: Props) {
   const router = useRouter();
@@ -76,7 +102,11 @@ export default function AdminPanel({
   const [isOpen, setIsOpen] = useState(activeEvent?.is_open ?? false);
   const [showScoreboard, setShowScoreboard] = useState(activeEvent?.show_scoreboard ?? false);
   const [tab, setTab] = useState<'candidates' | 'voters'>('candidates');
-  const [activeNav, setActiveNav] = useState<'overview' | 'events' | 'candidates' | 'voters' | 'settings'>('overview');
+  const [activeNav, setActiveNav] = useState<AdminSection>(() =>
+    VALID_SECTIONS.includes(initialSection as AdminSection)
+      ? (initialSection as AdminSection)
+      : 'overview'
+  );
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // State สร้างงานประกวดใหม่
@@ -281,15 +311,17 @@ export default function AdminPanel({
     URL.revokeObjectURL(url);
   }
 
-  function jumpToSection(
-    navKey: 'overview' | 'events' | 'candidates' | 'voters' | 'settings',
-    elementId: string,
-    switchTab?: 'candidates' | 'voters'
-  ) {
+  function goToSection(navKey: AdminSection, switchTab?: 'candidates' | 'voters') {
     setActiveNav(navKey);
     if (switchTab) setTab(switchTab);
     setSidebarOpen(false);
-    document.getElementById(elementId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('section', navKey);
+      if (activeEvent?.id) url.searchParams.set('eventId', activeEvent.id);
+      window.history.replaceState({}, '', url.toString());
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }
 
   const activeList = tab === 'candidates' ? candidatePreview : voterPreview;
@@ -317,10 +349,10 @@ export default function AdminPanel({
         <nav aria-label="เมนูผู้ดูแลระบบ" className="space-y-1">
           <button
             type="button"
-            onClick={() => jumpToSection('overview', 'overview-top')}
+            onClick={() => goToSection('overview')}
             className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
               activeNav === 'overview'
-                ? 'bg-slate-100 text-slate-900'
+                ? 'bg-slate-900 text-white'
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
             }`}
           >
@@ -330,10 +362,10 @@ export default function AdminPanel({
 
           <button
             type="button"
-            onClick={() => jumpToSection('events', 'event-controls')}
+            onClick={() => goToSection('events')}
             className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
               activeNav === 'events'
-                ? 'bg-slate-100 text-slate-900'
+                ? 'bg-slate-900 text-white'
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
             }`}
           >
@@ -343,10 +375,10 @@ export default function AdminPanel({
 
           <button
             type="button"
-            onClick={() => jumpToSection('candidates', 'candidates-section')}
+            onClick={() => goToSection('candidates')}
             className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
               activeNav === 'candidates'
-                ? 'bg-slate-100 text-slate-900'
+                ? 'bg-slate-900 text-white'
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
             }`}
           >
@@ -356,10 +388,10 @@ export default function AdminPanel({
 
           <button
             type="button"
-            onClick={() => jumpToSection('voters', 'import-section', 'voters')}
+            onClick={() => goToSection('voters', 'voters')}
             className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
               activeNav === 'voters'
-                ? 'bg-slate-100 text-slate-900'
+                ? 'bg-slate-900 text-white'
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
             }`}
           >
@@ -367,24 +399,25 @@ export default function AdminPanel({
             รายชื่อนักเรียน
           </button>
 
-          {activeEvent && (
-            <a
-              href={`/scoreboard/${activeEvent.slug}`}
-              target="_blank"
-              rel="noreferrer"
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-            >
-              <BarChart3 className="h-4 w-4 shrink-0" />
-              สถิติ
-            </a>
-          )}
+          <button
+            type="button"
+            onClick={() => goToSection('stats')}
+            className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+              activeNav === 'stats'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            <BarChart3 className="h-4 w-4 shrink-0" />
+            สถิติ
+          </button>
 
           <button
             type="button"
-            onClick={() => jumpToSection('settings', 'settings-section')}
+            onClick={() => goToSection('settings')}
             className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
               activeNav === 'settings'
-                ? 'bg-slate-100 text-slate-900'
+                ? 'bg-slate-900 text-white'
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
             }`}
           >
@@ -437,7 +470,7 @@ export default function AdminPanel({
       {/* พื้นที่ทำงานหลัก */}
       <main id="overview-top" className="min-w-0 flex-1 p-4 sm:p-6 lg:p-7">
         <div className="mx-auto max-w-7xl space-y-5">
-          {/* แถวหัวข้อหลัก */}
+          {/* แถวหัวข้อหน้าปัจจุบัน + เลือกงานประกวด */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <button
@@ -449,150 +482,51 @@ export default function AdminPanel({
                 <Menu className="h-4 w-4" />
               </button>
               <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-2xl">
-                แผงควบคุมผู้ดูแลระบบ (Admin Dashboard)
+                {SECTION_TITLES[activeNav]}
               </h1>
             </div>
-          </div>
 
-          {/* แถบเลือกงานประกวดและปุ่มดำเนินการหลัก */}
-          <div
-            id="event-controls"
-            className="flex flex-wrap items-center justify-between gap-3"
-          >
-            <div className="flex flex-wrap items-center gap-2.5">
-              <label htmlFor="event-selector" className="text-xs font-medium text-slate-500">
-                เลือกงานประกวด:
-              </label>
-              <select
-                id="event-selector"
-                value={activeEvent?.id ?? ''}
-                onChange={(e) => router.push(`/admin?eventId=${e.target.value}`)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 shadow-xs outline-none focus:border-blue-500 sm:text-sm"
-              >
-                {events.length === 0 ? (
-                  <option value="">ยังไม่มีงานประกวด</option>
-                ) : (
-                  events.map((ev) => (
-                    <option key={ev.id} value={ev.id}>
-                      {ev.title}
-                    </option>
-                  ))
-                )}
-              </select>
-
-              {activeEvent && (
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
-                    isOpen
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                      : 'border-rose-200 bg-rose-50 text-rose-700'
-                  }`}
+            {activeNav !== 'settings' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  id="event-selector"
+                  aria-label="เลือกงานประกวด"
+                  value={activeEvent?.id ?? ''}
+                  onChange={(e) =>
+                    router.push(`/admin?eventId=${e.target.value}&section=${activeNav}`)
+                  }
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 shadow-xs outline-none focus:border-blue-500 sm:text-sm"
                 >
+                  {events.length === 0 ? (
+                    <option value="">ยังไม่มีงานประกวด</option>
+                  ) : (
+                    events.map((ev) => (
+                      <option key={ev.id} value={ev.id}>
+                        {ev.title}
+                      </option>
+                    ))
+                  )}
+                </select>
+
+                {activeEvent && (
                   <span
-                    className={`h-2 w-2 rounded-full ${
-                      isOpen ? 'animate-pulse bg-emerald-500' : 'bg-rose-500'
-                    }`}
-                  />
-                  {isOpen ? 'เปิดรับโหวต (LIVE)' : 'ปิดรับโหวต'}
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {activeEvent && (
-                <>
-                  <ExportExcelButton
-                    pin={pin}
-                    eventId={activeEvent.id}
-                    eventSlug={activeEvent.slug}
-                    onStatus={(msg) => setStatusMsg(msg || null)}
-                  />
-                  <a
-                    href={`/scoreboard/${activeEvent.slug}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800"
-                  >
-                    <span>เปิดจอ Live Scoreboard</span>
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleToggleScoreboard}
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition disabled:opacity-60 ${
-                      showScoreboard
-                        ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    {showScoreboard ? (
-                      <>
-                        <Eye className="h-3.5 w-3.5" />
-                        <span>กำลังแสดงอันดับสด</span>
-                      </>
-                    ) : (
-                      <>
-                        <EyeOff className="h-3.5 w-3.5" />
-                        <span>ซ่อนอันดับสดอยู่</span>
-                      </>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleToggleOpen}
-                    className={`rounded-xl px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition disabled:opacity-60 ${
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
                       isOpen
-                        ? 'bg-rose-500 hover:bg-rose-600'
-                        : 'bg-emerald-600 hover:bg-emerald-700'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        : 'border-rose-200 bg-rose-50 text-rose-700'
                     }`}
                   >
-                    {isOpen ? 'ปิดรับโหวตงานนี้' : 'เปิดรับโหวตงานนี้'}
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowCreateForm((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                {showCreateForm ? 'ปิดฟอร์ม' : 'สร้างงานประกวดใหม่'}
-              </button>
-            </div>
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        isOpen ? 'animate-pulse bg-emerald-500' : 'bg-rose-500'
+                      }`}
+                    />
+                    {isOpen ? 'เปิดรับโหวต' : 'ปิดรับโหวต'}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
-
-          {/* ฟอร์มสร้างงานประกวดใหม่ (เปิดเมื่อกดปุ่ม) */}
-          {showCreateForm && (
-            <form
-              onSubmit={handleCreateEvent}
-              className="grid gap-3 rounded-2xl border border-indigo-200/80 bg-white p-4 shadow-xs sm:grid-cols-3"
-            >
-              <input
-                type="text"
-                required
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="ชื่องาน เช่น ประกวดร้องเพลงสากล"
-                className="rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-              />
-              <input
-                type="text"
-                value={newSlug}
-                onChange={(e) => setNewSlug(e.target.value)}
-                placeholder="รหัสลิงก์ภาษาอังกฤษ เช่น singing-2569"
-                className="rounded-xl border border-slate-200 px-3 py-2 font-mono text-sm outline-none focus:border-indigo-500"
-              />
-              <button
-                type="submit"
-                disabled={busy}
-                className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
-              >
-                บันทึกและสลับไปงานนี้
-              </button>
-            </form>
-          )}
 
           {statusMsg && (
             <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-semibold text-blue-800 sm:text-sm">
@@ -600,8 +534,148 @@ export default function AdminPanel({
             </div>
           )}
 
-          {activeEvent ? (
-            <>
+          {/* หน้า: ตั้งค่า (ไม่จำเป็นต้องมีงานประกวด) */}
+          {activeNav === 'settings' ? (
+            <SchoolSettingsCard
+              pin={pin}
+              settings={schoolSettings}
+              onUpdated={(next) => setSchoolSettings(next)}
+            />
+          ) : activeNav === 'events' ? (
+            <div className="space-y-5">
+              <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900 sm:text-base">
+                      ควบคุมงานประกวดปัจจุบัน
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      เปิด-ปิดรับโหวต ควบคุมการแสดงอันดับสด ส่งออกผล และสร้างงานประกวดใหม่
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateForm((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {showCreateForm ? 'ปิดฟอร์ม' : 'สร้างงานประกวดใหม่'}
+                  </button>
+                </div>
+
+                {showCreateForm && (
+                  <form
+                    onSubmit={handleCreateEvent}
+                    className="grid gap-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-4 sm:grid-cols-3"
+                  >
+                    <input
+                      type="text"
+                      required
+                      value={newTitle}
+                      onChange={(e) => setNewTitle(e.target.value)}
+                      placeholder="ชื่องาน เช่น ประกวดร้องเพลงสากล"
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                    />
+                    <input
+                      type="text"
+                      value={newSlug}
+                      onChange={(e) => setNewSlug(e.target.value)}
+                      placeholder="รหัสลิงก์ภาษาอังกฤษ เช่น singing-2569"
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-sm outline-none focus:border-indigo-500"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-60"
+                    >
+                      บันทึกและสลับไปงานนี้
+                    </button>
+                  </form>
+                )}
+
+                {activeEvent && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleToggleOpen}
+                      className={`rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-xs transition disabled:opacity-60 ${
+                        isOpen
+                          ? 'bg-rose-500 hover:bg-rose-600'
+                          : 'bg-emerald-600 hover:bg-emerald-700'
+                      }`}
+                    >
+                      {isOpen ? 'ปิดรับโหวตงานนี้' : 'เปิดรับโหวตงานนี้'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleToggleScoreboard}
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition disabled:opacity-60 ${
+                        showScoreboard
+                          ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {showScoreboard ? (
+                        <>
+                          <Eye className="h-3.5 w-3.5" />
+                          <span>กำลังแสดงอันดับสด</span>
+                        </>
+                      ) : (
+                        <>
+                          <EyeOff className="h-3.5 w-3.5" />
+                          <span>ซ่อนอันดับสดอยู่</span>
+                        </>
+                      )}
+                    </button>
+                    <ExportExcelButton
+                      pin={pin}
+                      eventId={activeEvent.id}
+                      eventSlug={activeEvent.slug}
+                      onStatus={(msg) => setStatusMsg(msg || null)}
+                    />
+                    <a
+                      href={`/scoreboard/${activeEvent.slug}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800"
+                    >
+                      <span>เปิดจอ Live Scoreboard</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                )}
+              </section>
+
+              {activeEvent && (
+                <EventDangerZone
+                  pin={pin}
+                  eventId={activeEvent.id}
+                  eventTitle={activeEvent.title}
+                  eventSlug={activeEvent.slug}
+                  isOpen={isOpen}
+                  onStatus={(msg) => setStatusMsg(msg)}
+                />
+              )}
+            </div>
+          ) : !activeEvent ? (
+            <div className="space-y-3 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+              <p>ยังไม่มีงานประกวด กรุณาสร้างงานประกวดใหม่ก่อนเริ่มใช้งาน</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCreateForm(true);
+                  goToSection('events');
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                ไปหน้าสร้างงานประกวด
+              </button>
+            </div>
+          ) : activeNav === 'overview' ? (
+            <div className="space-y-5">
               {/* แถว KPI 4 การ์ด */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div className="flex items-start justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
@@ -670,191 +744,231 @@ export default function AdminPanel({
                 </div>
               </div>
 
-              {/* แถวกลาง 2 คอลัมน์: (QR + Import Excel) | (จุดบริการแก้ปัญหาหน้างาน) */}
+              {/* QR Code + สรุปการโหวตรายห้อง */}
               <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-                {/* ซ้าย: QR Code + Import Excel/CSV */}
-                <div className="grid grid-cols-1 gap-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs md:grid-cols-2 xl:col-span-6">
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs xl:col-span-5">
                   <EventQrCard
                     eventTitle={activeEvent.title}
                     eventSlug={activeEvent.slug}
                     embedded
                   />
+                </div>
 
-                  <div
-                    id="import-section"
-                    className="flex flex-col justify-between border-t border-slate-100 pt-4 md:border-l md:border-t-0 md:pl-5 md:pt-0"
-                  >
-                    <div className="space-y-3">
-                      <h2 className="text-sm font-bold text-slate-900">Import Excel / CSV</h2>
-
-                      <div className="flex gap-4 border-b border-slate-200 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => setTab('candidates')}
-                          className={`-mb-px border-b-2 pb-2 font-semibold transition ${
-                            tab === 'candidates'
-                              ? 'border-blue-600 text-blue-600'
-                              : 'border-transparent text-slate-500 hover:text-slate-800'
-                          }`}
-                        >
-                          1. อัปโหลดผู้เข้าประกวด
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setTab('voters')}
-                          className={`-mb-px border-b-2 pb-2 font-semibold transition ${
-                            tab === 'voters'
-                              ? 'border-blue-600 text-blue-600'
-                              : 'border-transparent text-slate-500 hover:text-slate-800'
-                          }`}
-                        >
-                          2. รายชื่อนักเรียน ({stats.totalVoters.toLocaleString()} คน)
-                        </button>
-                      </div>
-
-                      {tab === 'voters' && otherEvents.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-emerald-50 p-2.5">
-                          <select
-                            value={copySourceId}
-                            onChange={(e) => setCopySourceId(e.target.value)}
-                            aria-label="เลือกงานต้นทางสำหรับดึงรายชื่อนักเรียน"
-                            className="min-w-0 flex-1 rounded-lg border border-emerald-200 bg-white px-2 py-1 text-[11px]"
-                          >
-                            <option value="">ดึงรายชื่อนักเรียนจากงานอื่น...</option>
-                            {otherEvents.map((ev) => (
-                              <option key={ev.id} value={ev.id}>
-                                {ev.title}
-                              </option>
-                            ))}
-                          </select>
-                          <button
-                            type="button"
-                            disabled={busy || !copySourceId}
-                            onClick={handleCopyVoters}
-                            className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                          >
-                            ดึงรายชื่อ
-                          </button>
-                        </div>
-                      )}
-
-                      <label
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          setIsDragging(true);
-                        }}
-                        onDragLeave={() => setIsDragging(false)}
-                        onDrop={handleFileDrop}
-                        className={`flex min-h-[140px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-4 text-center transition ${
-                          isDragging
-                            ? 'border-blue-500 bg-blue-50/70'
-                            : 'border-slate-200 bg-slate-50/70 hover:border-blue-400 hover:bg-slate-50'
-                        }`}
-                      >
-                        <Upload className="h-6 w-6 text-slate-400" />
-                        <p className="mt-2 text-xs font-semibold text-slate-700">
-                          ลากไฟล์ Excel (.xlsx) หรือคลิกเพื่ออัปโหลดรายชื่อ
-                        </p>
-                        <p className="mt-1 text-[11px] font-medium text-emerald-700">
-                          อัปโหลดแล้ว {stats.candidateCount} คน / นักเรียน{' '}
-                          {stats.totalVoters.toLocaleString()} คน
-                        </p>
-                        <p className="mt-1.5 text-[10px] text-slate-400">
-                          {tab === 'candidates'
-                            ? 'คอลัมน์: candidate_no, name, detail, image_url'
-                            : 'คอลัมน์: student_id, verify_code, classroom'}
-                        </p>
-                        <input
-                          key={tab}
-                          type="file"
-                          accept=".xlsx,.xls,.csv"
-                          onChange={handleFileChange}
-                          className="hidden"
-                        />
-                      </label>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                        <span className="text-[11px] text-slate-500">
-                          ดาวน์โหลดไฟล์ตัวอย่าง:
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadTemplate('xlsx')}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50"
-                          >
-                            <Download className="h-3 w-3 text-emerald-600" />
-                            เทมเพลต .xlsx
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadTemplate('csv')}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50"
-                          >
-                            <Download className="h-3 w-3 text-blue-600" />
-                            เทมเพลต .csv
-                          </button>
-                        </div>
-                      </div>
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs xl:col-span-7">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-900">
+                        การโหวตรายห้องเรียน ({classrooms.length} ห้อง)
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        แสดงความคืบหน้าการใช้สิทธิ์แยกตามห้อง
+                      </p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => goToSection('stats')}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                    >
+                      ดูสถิติและอันดับ →
+                    </button>
+                  </div>
 
-                    {activeList.length > 0 && (
-                      <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2">
-                        <span className="text-xs font-semibold text-blue-800">
-                          อ่านได้ {activeList.length} รายการ
-                        </span>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={handleUpload}
-                          className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-                        >
-                          {busy ? 'กำลังนำเข้า...' : 'ยืนยันนำเข้า'}
-                        </button>
-                      </div>
-                    )}
+                  {classrooms.length === 0 ? (
+                    <div className="mt-4 rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
+                      ยังไม่มีข้อมูลรายชื่อนักเรียนในงานนี้
+                    </div>
+                  ) : (
+                    <div className="mt-4 max-h-64 space-y-2.5 overflow-y-auto pr-1">
+                      {classrooms.map((c) => {
+                        const pct = Number(c.turnout_percent || 0);
+                        const barClass =
+                          pct >= 80
+                            ? 'bg-emerald-500'
+                            : pct >= 50
+                              ? 'bg-blue-500'
+                              : pct > 0
+                                ? 'bg-amber-500'
+                                : 'bg-slate-300';
+                        return (
+                          <div key={c.classroom} className="space-y-1">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-semibold text-slate-800">{c.classroom}</span>
+                              <span className="tabular-nums text-slate-600">
+                                {c.voted_count.toLocaleString()} /{' '}
+                                {c.total_students.toLocaleString()} คน ({pct.toFixed(1)}%)
+                              </span>
+                            </div>
+                            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${barClass}`}
+                                style={{ width: `${Math.min(100, pct)}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : activeNav === 'candidates' ? (
+            <CandidateManager
+              pin={pin}
+              eventId={activeEvent.id}
+              eventSlug={activeEvent.slug}
+              isOpen={isOpen}
+              initialCandidates={candidates}
+              onRequestImport={() => goToSection('voters', 'candidates')}
+            />
+          ) : activeNav === 'voters' ? (
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+              <div
+                id="import-section"
+                className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs xl:col-span-5"
+              >
+                <div className="space-y-3">
+                  <h2 className="text-sm font-bold text-slate-900">Import Excel / CSV</h2>
+
+                  <div className="flex gap-4 border-b border-slate-200 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setTab('candidates')}
+                      className={`-mb-px border-b-2 pb-2 font-semibold transition ${
+                        tab === 'candidates'
+                          ? 'border-blue-600 text-blue-600'
+                          : 'border-transparent text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      1. อัปโหลดผู้เข้าประกวด
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('voters')}
+                      className={`-mb-px border-b-2 pb-2 font-semibold transition ${
+                        tab === 'voters'
+                          ? 'border-blue-600 text-blue-600'
+                          : 'border-transparent text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      2. รายชื่อนักเรียน ({stats.totalVoters.toLocaleString()} คน)
+                    </button>
+                  </div>
+
+                  {tab === 'voters' && otherEvents.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-emerald-50 p-2.5">
+                      <select
+                        value={copySourceId}
+                        onChange={(e) => setCopySourceId(e.target.value)}
+                        aria-label="เลือกงานต้นทางสำหรับดึงรายชื่อนักเรียน"
+                        className="min-w-0 flex-1 rounded-lg border border-emerald-200 bg-white px-2 py-1 text-[11px]"
+                      >
+                        <option value="">ดึงรายชื่อนักเรียนจากงานอื่น...</option>
+                        {otherEvents.map((ev) => (
+                          <option key={ev.id} value={ev.id}>
+                            {ev.title}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={busy || !copySourceId}
+                        onClick={handleCopyVoters}
+                        className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        ดึงรายชื่อ
+                      </button>
+                    </div>
+                  )}
+
+                  <label
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDragging(true);
+                    }}
+                    onDragLeave={() => setIsDragging(false)}
+                    onDrop={handleFileDrop}
+                    className={`flex min-h-[150px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-4 text-center transition ${
+                      isDragging
+                        ? 'border-blue-500 bg-blue-50/70'
+                        : 'border-slate-200 bg-slate-50/70 hover:border-blue-400 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Upload className="h-6 w-6 text-slate-400" />
+                    <p className="mt-2 text-xs font-semibold text-slate-700">
+                      ลากไฟล์ Excel (.xlsx) หรือคลิกเพื่ออัปโหลดรายชื่อ
+                    </p>
+                    <p className="mt-1 text-[11px] font-medium text-emerald-700">
+                      อัปโหลดแล้ว {stats.candidateCount} คน / นักเรียน{' '}
+                      {stats.totalVoters.toLocaleString()} คน
+                    </p>
+                    <p className="mt-1.5 text-[10px] text-slate-400">
+                      {tab === 'candidates'
+                        ? 'คอลัมน์: candidate_no, name, detail, image_url'
+                        : 'คอลัมน์: student_id, verify_code, classroom'}
+                    </p>
+                    <input
+                      key={tab}
+                      type="file"
+                      accept=".xlsx,.xls,.csv"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                  </label>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <span className="text-[11px] text-slate-500">ดาวน์โหลดไฟล์ตัวอย่าง:</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadTemplate('xlsx')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50"
+                      >
+                        <Download className="h-3 w-3 text-emerald-600" />
+                        เทมเพลต .xlsx
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadTemplate('csv')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-50"
+                      >
+                        <Download className="h-3 w-3 text-blue-600" />
+                        เทมเพลต .csv
+                      </button>
+                    </div>
                   </div>
                 </div>
 
-                {/* ขวา: จุดบริการแก้ปัญหาหน้างาน */}
-                <div className="xl:col-span-6">
-                  <VoterHelpDesk pin={pin} eventId={activeEvent.id} />
-                </div>
+                {activeList.length > 0 && (
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2">
+                    <span className="text-xs font-semibold text-blue-800">
+                      อ่านได้ {activeList.length} รายการ
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleUpload}
+                      className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                    >
+                      {busy ? 'กำลังนำเข้า...' : 'ยืนยันนำเข้า'}
+                    </button>
+                  </div>
+                )}
               </div>
 
-              {/* จัดการผู้เข้าประกวดและรูปภาพ */}
-              <CandidateManager
-                pin={pin}
-                eventId={activeEvent.id}
-                eventSlug={activeEvent.slug}
-                isOpen={isOpen}
-                initialCandidates={candidates}
-                onRequestImport={() =>
-                  jumpToSection('candidates', 'import-section', 'candidates')
-                }
-              />
-
-              <SchoolSettingsCard
-                pin={pin}
-                settings={schoolSettings}
-                onUpdated={(next) => setSchoolSettings(next)}
-              />
-
-              {/* พื้นที่อันตราย */}
-              <EventDangerZone
-                pin={pin}
-                eventId={activeEvent.id}
-                eventTitle={activeEvent.title}
-                eventSlug={activeEvent.slug}
-                isOpen={isOpen}
-                onStatus={(msg) => setStatusMsg(msg)}
-              />
-            </>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-              ยังไม่มีงานประกวด กรุณากดปุ่ม &ldquo;สร้างงานประกวดใหม่&rdquo; ด้านบน
+              <div className="xl:col-span-7">
+                <VoterHelpDesk pin={pin} eventId={activeEvent.id} />
+              </div>
             </div>
-          )}
+          ) : activeNav === 'stats' ? (
+            <AdminStatsView
+              eventSlug={activeEvent.slug}
+              candidates={candidates}
+              classrooms={classrooms}
+              totalVoters={stats.totalVoters}
+              votedCount={stats.votedCount}
+            />
+          ) : null}
         </div>
       </main>
     </div>

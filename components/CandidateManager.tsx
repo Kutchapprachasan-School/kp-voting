@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FileSpreadsheet, ImagePlus, Images, Pencil, Plus, RefreshCw, Star, Trash2, User } from 'lucide-react';
+import { FileSpreadsheet, ImagePlus, Images, Medal, Pencil, Plus, RefreshCw, Star, Trash2, User } from 'lucide-react';
 import {
   addSingleCandidateAction,
   deleteCandidateAction,
@@ -470,10 +470,30 @@ export default function CandidateManager({
                       <span className="truncate">{c.detail || '-'}</span>
                     </p>
                     <div className="pt-0.5">
-                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                        <Star className="h-3 w-3 fill-emerald-500 text-emerald-600" />
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                          rank === 1
+                            ? 'bg-amber-100 text-amber-800'
+                            : rank === 2
+                              ? 'bg-slate-200/80 text-slate-700'
+                              : rank === 3
+                                ? 'bg-orange-100 text-orange-800'
+                                : 'bg-emerald-50 text-emerald-700'
+                        }`}
+                      >
+                        {rank && rank <= 3 ? (
+                          <Medal className="h-3 w-3 shrink-0" strokeWidth={2.3} />
+                        ) : (
+                          <Star className="h-3 w-3 fill-emerald-500 text-emerald-600" />
+                        )}
                         {c.total_votes.toLocaleString()} คะแนน
-                        {rank && rank <= 3 ? ` (อันดับ ${rank})` : ''}
+                        {rank === 1
+                          ? ' (ทอง)'
+                          : rank === 2
+                            ? ' (เงิน)'
+                            : rank === 3
+                              ? ' (ทองแดง)'
+                              : ''}
                       </span>
                     </div>
                   </div>
