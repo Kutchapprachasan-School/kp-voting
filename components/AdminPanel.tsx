@@ -41,6 +41,7 @@ import CandidateManager, { type ManagedCandidate } from './CandidateManager';
 import SchoolSettingsCard from './SchoolSettingsCard';
 import EventDangerZone from './EventDangerZone';
 import AdminStatsView from './AdminStatsView';
+import ClassroomTurnoutChart from './ClassroomTurnoutChart';
 
 type AdminSection = 'overview' | 'events' | 'candidates' | 'voters' | 'stats' | 'settings';
 
@@ -778,35 +779,8 @@ export default function AdminPanel({
                       ยังไม่มีข้อมูลรายชื่อนักเรียนในงานนี้
                     </div>
                   ) : (
-                    <div className="mt-4 max-h-64 space-y-2.5 overflow-y-auto pr-1">
-                      {classrooms.map((c) => {
-                        const pct = Number(c.turnout_percent || 0);
-                        const barClass =
-                          pct >= 80
-                            ? 'bg-emerald-500'
-                            : pct >= 50
-                              ? 'bg-blue-500'
-                              : pct > 0
-                                ? 'bg-amber-500'
-                                : 'bg-slate-300';
-                        return (
-                          <div key={c.classroom} className="space-y-1">
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="font-semibold text-slate-800">{c.classroom}</span>
-                              <span className="tabular-nums text-slate-600">
-                                {c.voted_count.toLocaleString()} /{' '}
-                                {c.total_students.toLocaleString()} คน ({pct.toFixed(1)}%)
-                              </span>
-                            </div>
-                            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                              <div
-                                className={`h-full rounded-full transition-all duration-500 ${barClass}`}
-                                style={{ width: `${Math.min(100, pct)}%` }}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
+                    <div className="mt-4">
+                      <ClassroomTurnoutChart classrooms={classrooms} compact />
                     </div>
                   )}
                 </div>

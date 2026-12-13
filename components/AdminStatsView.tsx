@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { ExternalLink, Medal, RefreshCw, Users } from 'lucide-react';
+import ClassroomTurnoutChart from './ClassroomTurnoutChart';
 import type { ManagedCandidate } from './CandidateManager';
 import type { ClassroomTurnoutRow } from '@/app/actions';
 
@@ -117,7 +118,11 @@ export default function AdminStatsView({
             ยังไม่มีข้อมูลรายชื่อนักเรียนหรือห้องเรียนในงานนี้
           </div>
         ) : (
-          <div className="mt-4 overflow-x-auto">
+          <>
+          <div className="mt-4">
+            <ClassroomTurnoutChart classrooms={classrooms} />
+          </div>
+          <div className="mt-5 overflow-x-auto border-t border-slate-100 pt-4">
             <table className="w-full min-w-[540px] text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500">
@@ -170,6 +175,7 @@ export default function AdminStatsView({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
 
