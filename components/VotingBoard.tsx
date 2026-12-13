@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { BarChart3, Check, Home, Menu, ShieldCheck, X } from 'lucide-react';
+import { BarChart3, Check, Home, Menu, Search, ShieldCheck, X } from 'lucide-react';
 import { submitVoteAction } from '@/app/actions';
 import SchoolBrand from '@/components/SchoolBrand';
 
@@ -24,6 +24,9 @@ type Props = {
   logoUrl?: string | null;
 };
 
+const ALL_FILTER = '__all__';
+const NO_DETAIL_FILTER = '__none__';
+
 export default function VotingBoard({
   eventId,
   eventTitle,
@@ -40,6 +43,50 @@ export default function VotingBoard({
   const [error, setError] = useState<string | null>(null);
   const [votedSuccess, setVotedSuccess] = useState<Candidate | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [detailFilter, setDetailFilter] = useState<string>(ALL_FILTER);
+
+  // สร้างตัวกรองจากค่า detail จริงของผู้เข้าประกวด (เช่น ห้องเรียน) เรียงแบบตัวเลขธรรมชาติ
+  const filterOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    let noDetail = 0;
+    for (const c of candidates) {
+      const d = c.detail?.trim();
+      if (d) counts.set(d, (counts.get(d) ?? 0) + 1);
+      else noDetail++;
+    }
+    const options = Array.from(counts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0], 'th', { numeric: true }))
+      .map(([value, count]) => ({ value, label: value, count }));
+    if (noDetail > 0) {
+      options.push({ value: NO_DETAIL_FILTER, label: 'ไม่ระบุ', count: noDetail });
+    }
+    return options;
+  }, [candidates]);
+
+  const visibleCandidates = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return candidates.filter((c) => {
+      const d = c.detail?.trim() ?? '';
+      if (detailFilter === NO_DETAIL_FILTER && d) return false;
+      if (detailFilter !== ALL_FILTER && detailFilter !== NO_DETAIL_FILTER && d !== detailFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        d.toLowerCase().includes(q) ||
+        String(c.candidate_no) === q.replace(/^เบอร์\s*/, '')
+      );
+    });
+  }, [candidates, query, detailFilter]);
+
+  const isFiltering = query.trim() !== '' || detailFilter !== ALL_FILTER;
+
+  function clearFilters() {
+    setQuery('');
+    setDetailFilter(ALL_FILTER);
+  }
 
   async function handleConfirmVote(e: React.FormEvent) {
     e.preventDefault();
@@ -152,14 +199,98 @@ export default function VotingBoard({
       </div>
 
       {/* กริดรายชื่อผู้เข้าประกวด */}
-      <main className="mx-auto max-w-3xl px-4 pt-2">
+      {/* ตัวกรองและค้นหาผู้เข้าประกวด (คงค้างใต้หัวเว็บเมื่อเลื่อนหน้า) */}
+      {candidates.length > 1 && (
+        <div className="sticky top-[61px] z-10 border-b border-slate-200/80 bg-slate-50/95 backdrop-blur">
+          <div className="mx-auto max-w-3xl space-y-2.5 px-4 py-2.5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="ค้นหาชื่อ หรือหมายเลขผู้เข้าประกวด"
+                aria-label="ค้นหาผู้เข้าประกวด"
+                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-base text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 sm:text-sm"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="ล้างคำค้นหา"
+                  className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {filterOptions.length > 1 && (
+              <div
+                role="tablist"
+                aria-label="กรองตามรายละเอียด"
+                className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={detailFilter === ALL_FILTER}
+                  onClick={() => setDetailFilter(ALL_FILTER)}
+                  className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                    detailFilter === ALL_FILTER
+                      ? 'border-blue-600 bg-blue-600 text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                  }`}
+                >
+                  ทั้งหมด ({candidates.length})
+                </button>
+                {filterOptions.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={detailFilter === opt.value}
+                    onClick={() => setDetailFilter(opt.value)}
+                    className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                      detailFilter === opt.value
+                        ? 'border-blue-600 bg-blue-600 text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    {opt.label} ({opt.count})
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <main className="mx-auto max-w-3xl px-4 pt-3">
+        {isFiltering && candidates.length > 0 && (
+          <p className="mb-2.5 text-xs text-slate-500" aria-live="polite">
+            พบ {visibleCandidates.length} จาก {candidates.length} รายการ
+          </p>
+        )}
+
         {candidates.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
             ยังไม่มีรายชื่อผู้เข้าประกวดในระบบ
           </div>
+        ) : visibleCandidates.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+            <p className="text-sm text-slate-600">ไม่พบผู้เข้าประกวดที่ตรงกับที่ค้นหา</p>
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="mt-3 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-blue-600 transition hover:bg-slate-50"
+            >
+              ล้างตัวกรองทั้งหมด
+            </button>
+          </div>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-            {candidates.map((c) => (
+            {visibleCandidates.map((c) => (
               <article
                 key={c.id}
                 className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs transition hover:border-slate-300"
