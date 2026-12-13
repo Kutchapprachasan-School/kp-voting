@@ -19,6 +19,7 @@ type Props = {
   eventTitle: string;
   eventSlug?: string;
   isOpen: boolean;
+  showScoreboard?: boolean;
   candidates: Candidate[];
   schoolName?: string;
   logoUrl?: string | null;
@@ -32,6 +33,7 @@ export default function VotingBoard({
   eventTitle,
   eventSlug,
   isOpen,
+  showScoreboard = false,
   candidates,
   schoolName,
   logoUrl,
@@ -148,7 +150,7 @@ export default function VotingBoard({
                   <Home className="h-4 w-4 text-slate-500" />
                   รายการประกวดทั้งหมด
                 </Link>
-                {eventSlug && (
+                {eventSlug && showScoreboard && (
                   <Link
                     href={`/scoreboard/${eventSlug}`}
                     onClick={() => setMenuOpen(false)}

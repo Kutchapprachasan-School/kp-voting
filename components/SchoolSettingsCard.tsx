@@ -41,11 +41,6 @@ export default function SchoolSettingsCard({ pin, settings, onUpdated }: Props) 
 
   async function handleSaveName(e: React.FormEvent) {
     e.preventDefault();
-    if (!pin) {
-      setMsg({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนบันทึกชื่อโรงเรียน' });
-      return;
-    }
-
     setSavingName(true);
     setMsg(null);
     const res = await updateSchoolNameAction(pin, schoolName);
@@ -64,11 +59,6 @@ export default function SchoolSettingsCard({ pin, settings, onUpdated }: Props) 
 
   async function handleLogoChange(file?: File) {
     if (!file) return;
-    if (!pin) {
-      setMsg({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนอัปโหลดโลโก้' });
-      return;
-    }
-
     setUploadingLogo(true);
     setMsg(null);
     try {

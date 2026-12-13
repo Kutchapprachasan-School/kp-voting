@@ -115,8 +115,6 @@ export default function CandidateManager({
 
   async function handleAddSingle(e: React.FormEvent) {
     e.preventDefault();
-    if (!pin) return setMsg({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนเพิ่มผู้เข้าประกวด' });
-
     setAddingSingle(true);
     const res = await addSingleCandidateAction(pin, {
       eventId,
@@ -151,8 +149,6 @@ export default function CandidateManager({
   async function handleSaveEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!editing) return;
-    if (!pin) return setMsg({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนแก้ไขข้อมูล' });
-
     setBusyId(editing.id);
     const res = await updateCandidateAction(pin, {
       eventId,
@@ -189,7 +185,6 @@ export default function CandidateManager({
   }
 
   async function handleDelete(c: ManagedCandidate) {
-    if (!pin) return setMsg({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนลบรายชื่อ' });
     if (isOpen) return setMsg({ type: 'err', text: 'กรุณาปิดรับโหวตก่อนลบรายชื่อผู้เข้าประกวด' });
 
     const confirmed = window.confirm(
@@ -241,8 +236,6 @@ export default function CandidateManager({
 
   async function handleSelectImage(c: ManagedCandidate, file?: File) {
     if (!file) return;
-    if (!pin) return setMsg({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนอัปโหลดรูป' });
-
     setUploadingId(c.id);
     setMsg(null);
     try {
@@ -266,11 +259,6 @@ export default function CandidateManager({
     const fileList = Array.from(e.target.files ?? []);
     e.target.value = '';
     if (!fileList.length) return;
-
-    if (!pin) {
-      setMsg({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนอัปโหลดรูป' });
-      return;
-    }
 
     const byNo = new Map<number, ManagedCandidate>();
     for (const c of candidates) {

@@ -20,6 +20,7 @@ type ScoreboardPayload = {
 export default function LiveScoreboard({ initialData }: { initialData: ScoreboardPayload }) {
   const [data, setData] = useState<ScoreboardPayload>(initialData);
   const [hideScores, setHideScores] = useState(false); // โหมดลุ้นผลช่วงท้าย
+  const [revoked, setRevoked] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(async () => {
@@ -27,9 +28,14 @@ export default function LiveScoreboard({ initialData }: { initialData: Scoreboar
         const res = await fetch(`/api/scoreboard?slug=${encodeURIComponent(data.event.slug)}`, {
           cache: 'no-store',
         });
+        if (res.status === 403) {
+          setRevoked(true);
+          return;
+        }
         if (res.ok) {
           const next: ScoreboardPayload = await res.json();
           setData(next);
+          setRevoked(false);
         }
       } catch {
         // ข้ามรอบที่เน็ตสะดุด แล้วรออัปเดตรอบถัดไปอัตโนมัติ
@@ -37,7 +43,23 @@ export default function LiveScoreboard({ initialData }: { initialData: Scoreboar
     }, 5000);
 
     return () => clearInterval(timer);
-  }, []);
+  }, [data.event.slug]);
+
+  if (revoked) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 p-6 text-center text-white">
+        <div className="max-w-md space-y-3 rounded-3xl border border-slate-800 bg-slate-900/70 p-8">
+          <p className="text-xs font-bold uppercase tracking-widest text-amber-400">
+            ปิดการแสดงผลชั่วคราว
+          </p>
+          <h1 className="text-xl font-extrabold">{data.event.title}</h1>
+          <p className="text-sm text-slate-300">
+            ผู้ดูแลระบบปิดการแสดงผลคะแนนสดแล้ว กรุณารอการประกาศผลจากผู้จัดงาน
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   const maxVotes = Math.max(1, ...data.scores.map((s) => s.total_votes));
   const totalVotesCast = data.scores.reduce((sum, s) => sum + s.total_votes, 0);

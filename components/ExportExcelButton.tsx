@@ -23,11 +23,6 @@ export default function ExportExcelButton({
   const [exporting, setExporting] = useState(false);
 
   async function handleExport() {
-    if (!pin) {
-      onStatus?.('กรุณากรอก Admin PIN ก่อนส่งออกไฟล์ Excel');
-      return;
-    }
-
     setExporting(true);
     onStatus?.('');
 

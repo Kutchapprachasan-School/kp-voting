@@ -35,7 +35,6 @@ export default function EventDangerZone({
   }
 
   async function handleResetVotes() {
-    if (!pin) return setLocalError('กรุณากรอก Admin PIN ด้านบนก่อนดำเนินการ');
     setBusy('reset');
     setLocalError(null);
 
@@ -60,7 +59,6 @@ export default function EventDangerZone({
   }
 
   async function handleDeleteEvent() {
-    if (!pin) return setLocalError('กรุณากรอก Admin PIN ด้านบนก่อนดำเนินการ');
     setBusy('delete');
     setLocalError(null);
 

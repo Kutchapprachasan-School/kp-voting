@@ -1,5 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getAppSettings } from '@/lib/app-settings';
+import { isAdminAuthenticated } from '@/lib/admin-auth';
+import AdminLoginForm from '@/components/AdminLoginForm';
 import AdminPanel from '@/components/AdminPanel';
 
 export const dynamic = 'force-dynamic';
@@ -9,17 +11,51 @@ export default async function AdminPage({
 }: {
   searchParams: Promise<{ eventId?: string }>;
 }) {
+  const schoolSettings = await getAppSettings();
+  const isAuthed = await isAdminAuthenticated();
+
+  if (!isAuthed) {
+    return (
+      <AdminLoginForm
+        schoolName={schoolSettings.schoolName}
+        logoUrl={schoolSettings.logoUrl}
+      />
+    );
+  }
+
   const params = await searchParams;
 
-  const [{ data: events }, schoolSettings] = await Promise.all([
-    supabaseAdmin
+  const eventsWithFlag = await supabaseAdmin
+    .from('events')
+    .select('id, title, slug, is_open, show_scoreboard, created_at')
+    .order('created_at', { ascending: false });
+
+  let allEvents: {
+    id: string;
+    title: string;
+    slug: string;
+    is_open: boolean;
+    show_scoreboard: boolean;
+    created_at: string;
+  }[] = [];
+
+  if (eventsWithFlag.error) {
+    // Fallback กรณียังไม่ได้รัน ALTER TABLE เพิ่มคอลัมน์ show_scoreboard
+    const fallbackRes = await supabaseAdmin
       .from('events')
       .select('id, title, slug, is_open, created_at')
-      .order('created_at', { ascending: false }),
-    getAppSettings(),
-  ]);
+      .order('created_at', { ascending: false });
+    allEvents = (fallbackRes.data ?? []).map((e) => ({
+      ...e,
+      show_scoreboard: false,
+    }));
+  } else {
+    allEvents = (eventsWithFlag.data ?? []).map((e) => ({
+      ...e,
+      show_scoreboard: Boolean(e.show_scoreboard),
+    }));
+  }
 
-  const allEvents = events ?? [];
   const activeEvent =
     allEvents.find((e) => e.id === params.eventId) ?? allEvents[0] ?? null;
 

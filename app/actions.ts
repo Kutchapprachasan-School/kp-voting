@@ -2,6 +2,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import {
+  clearAdminSessionCookie,
+  isAdminAuthenticated,
+  setAdminSessionCookie,
+  verifyAdminPin,
+} from '@/lib/admin-auth';
 
 // 1. ส่งผลโหวตผ่าน RPC cast_vote
 export async function submitVoteAction(input: {
@@ -32,17 +38,65 @@ export async function submitVoteAction(input: {
   return data as { success: boolean; message?: string; error?: string };
 }
 
-// ตรวจสอบรหัสแอดมินก่อนดำเนินการหลังบ้าน
-function assertAdmin(pin: string) {
-  if (!pin || pin !== process.env.ADMIN_PIN) {
-    throw new Error('รหัสผ่านผู้ดูแลระบบไม่ถูกต้อง');
+// ตรวจสอบสิทธิ์ผู้ดูแลระบบ (ใช้ Session Cookie เป็นหลัก, รองรับ legacy pin สำรอง)
+async function assertAdmin(pin?: string) {
+  if (await isAdminAuthenticated()) return;
+  if (pin && verifyAdminPin(pin)) return;
+  throw new Error('กรุณาเข้าสู่ระบบผู้ดูแลระบบก่อนดำเนินการ');
+}
+
+// เข้าสู่ระบบผู้ดูแลระบบ (สร้าง HttpOnly Session Cookie)
+export async function adminLoginAction(pin: string) {
+  const cleanPin = pin.trim();
+  if (!cleanPin || !verifyAdminPin(cleanPin)) {
+    return { success: false as const, error: 'รหัสผ่านผู้ดูแลระบบไม่ถูกต้อง' };
+  }
+  await setAdminSessionCookie();
+  revalidatePath('/admin');
+  return { success: true as const };
+}
+
+// ออกจากระบบผู้ดูแลระบบ
+export async function adminLogoutAction() {
+  await clearAdminSessionCookie();
+  revalidatePath('/admin');
+  return { success: true as const };
+}
+
+// เปิด/ปิดการแสดงผลคะแนนสด (Scoreboard) ให้สาธารณะดูได้
+export async function toggleScoreboardVisibilityAction(
+  pin: string,
+  eventId: string,
+  showScoreboard: boolean
+) {
+  try {
+    await assertAdmin(pin);
+    const { error } = await supabaseAdmin
+      .from('events')
+      .update({ show_scoreboard: showScoreboard })
+      .eq('id', eventId);
+
+    if (error) {
+      if (error.message?.includes('show_scoreboard')) {
+        return {
+          success: false as const,
+          error: 'ยังไม่มีคอลัมน์ show_scoreboard ในฐานข้อมูล กรุณารันคำสั่ง ALTER TABLE ใน Supabase SQL Editor',
+        };
+      }
+      throw error;
+    }
+
+    revalidatePath('/', 'layout');
+    return { success: true as const };
+  } catch (err) {
+    return { success: false as const, error: (err as Error).message };
   }
 }
 
 // 2. เปิด/ปิดรับโหวต
 export async function toggleEventStatusAction(pin: string, eventId: string, isOpen: boolean) {
   try {
-    assertAdmin(pin);
+    await assertAdmin(pin);
     const { error } = await supabaseAdmin
       .from('events')
       .update({ is_open: isOpen })
@@ -63,7 +117,7 @@ export async function importCandidatesAction(
   rows: { candidate_no: number; name: string; detail?: string; image_url?: string }[]
 ) {
   try {
-    assertAdmin(pin);
+    await assertAdmin(pin);
     if (!rows.length) return { success: false, error: 'ไม่พบข้อมูลในไฟล์' };
 
     const payload = rows.map((r) => ({
@@ -93,7 +147,7 @@ export async function importVotersAction(
   rows: { student_id: string; verify_code?: string; classroom?: string }[]
 ) {
   try {
-    assertAdmin(pin);
+    await assertAdmin(pin);
     if (!rows.length) return { success: false, error: 'ไม่พบข้อมูลในไฟล์' };
 
     // กรองรหัสซ้ำในไฟล์เดียวกันก่อนส่งเข้าฐานข้อมูล
@@ -141,7 +195,7 @@ export async function uploadCandidateImageAction(formData: FormData) {
     const candidateNo = String(formData.get('candidateNo') || '');
     const file = formData.get('file') as File | null;
 
-    assertAdmin(pin);
+    await assertAdmin(pin);
     if (!file || !candidateId) {
       return { success: false, error: 'ข้อมูลไฟล์ไม่ครบถ้วน' };
     }
@@ -179,7 +233,7 @@ export async function uploadCandidateImageAction(formData: FormData) {
 // 6. สร้างงานประกวดใหม่
 export async function createEventAction(pin: string, input: { title: string; slug: string }) {
   try {
-    assertAdmin(pin);
+    await assertAdmin(pin);
     const title = input.title.trim();
     // แปลง slug ให้เหลือเฉพาะ a-z, 0-9 และขีดกลาง (ลิงก์สั้นช่วยให้ QR Code ไม่หนาและสแกนติดไวในระยะไกล)
     const cleanSlug = input.slug
@@ -216,7 +270,7 @@ export async function createEventAction(pin: string, input: { title: string; slu
 // 7. คัดลอกรายชื่อนักเรียนจากงานอื่นมาใส่ในงานปัจจุบัน
 export async function copyVotersAction(pin: string, sourceEventId: string, targetEventId: string) {
   try {
-    assertAdmin(pin);
+    await assertAdmin(pin);
     if (!sourceEventId || sourceEventId === targetEventId) {
       return { success: false, error: 'กรุณาเลือกงานต้นทางที่ต้องการคัดลอกรายชื่อ' };
     }
@@ -252,7 +306,7 @@ export type ClassroomTurnoutRow = {
 // 8. ดึงข้อมูลผลคะแนนและสถิติรายห้องเรียนสำหรับส่งออก Excel
 export async function getEventExportDataAction(pin: string, eventId: string) {
   try {
-    assertAdmin(pin);
+    await assertAdmin(pin);
 
     const [eventRes, scoresRes, classroomRes] = await Promise.all([
       supabaseAdmin
@@ -323,7 +377,7 @@ export async function updateCandidateAction(
   }
 ) {
   try {
-    assertAdmin(pin);
+    await assertAdmin(pin);
     const name = input.name.trim();
     if (!name || Number.isNaN(input.candidateNo) || input.candidateNo <= 0) {
       return { success: false, error: 'กรุณาระบุหมายเลขและชื่อผู้เข้าประกวดให้ถูกต้อง' };
@@ -364,7 +418,7 @@ export async function deleteCandidateAction(
   input: { eventId: string; eventSlug: string; candidateId: string }
 ) {
   try {
-    assertAdmin(pin);
+    await assertAdmin(pin);
 
     const { data: event } = await supabaseAdmin
       .from('events')
@@ -423,7 +477,7 @@ export async function resetEventVotesAction(
   input: { eventId: string; eventSlug: string; confirmText: string }
 ) {
   try {
-    assertAdmin(pin);
+    await assertAdmin(pin);
     if (input.confirmText.trim().toUpperCase() !== 'RESET') {
       return { success: false, error: 'กรุณาพิมพ์คำว่า RESET ให้ถูกต้องเพื่อยืนยัน' };
     }
@@ -463,7 +517,7 @@ export async function deleteEventAction(
   input: { eventId: string; confirmSlug: string }
 ) {
   try {
-    assertAdmin(pin);
+    await assertAdmin(pin);
 
     const { data: event } = await supabaseAdmin
       .from('events')
@@ -516,7 +570,7 @@ export type VoterRecord = {
 // 13. ค้นหาสถานะรหัสนักเรียน (รองรับทั้งพิมพ์เต็มรหัสและพิมพ์บางส่วน)
 export async function lookupVoterAction(pin: string, eventId: string, query: string) {
   try {
-    assertAdmin(pin);
+    await assertAdmin(pin);
     const cleanQuery = query.trim().replace(/[%_]/g, '');
     if (!cleanQuery) {
       return { success: false as const, error: 'กรุณากรอกรหัสนักเรียนที่ต้องการค้นหา' };
@@ -552,7 +606,7 @@ export async function addSingleVoterAction(
   }
 ) {
   try {
-    assertAdmin(pin);
+    await assertAdmin(pin);
     const studentId = input.studentId.trim();
     if (!studentId) {
       return { success: false as const, error: 'กรุณากรอกรหัสนักเรียน' };
@@ -598,7 +652,7 @@ export async function updateSingleVoterAction(
   }
 ) {
   try {
-    assertAdmin(pin);
+    await assertAdmin(pin);
 
     const { data, error } = await supabaseAdmin
       .from('eligible_voters')
@@ -632,7 +686,7 @@ export async function addSingleCandidateAction(
   }
 ) {
   try {
-    assertAdmin(pin);
+    await assertAdmin(pin);
     const name = input.name.trim();
     if (!name || Number.isNaN(input.candidateNo) || input.candidateNo <= 0) {
       return { success: false as const, error: 'กรุณาระบุหมายเลขและชื่อผู้เข้าประกวดให้ถูกต้อง' };
@@ -681,7 +735,7 @@ export async function addSingleCandidateAction(
 // 17. อัปเดตชื่อโรงเรียน
 export async function updateSchoolNameAction(pin: string, schoolName: string) {
   try {
-    assertAdmin(pin);
+    await assertAdmin(pin);
     const cleanName = schoolName.trim();
     if (!cleanName) {
       return { success: false as const, error: 'กรุณาระบุชื่อโรงเรียน' };
@@ -711,7 +765,7 @@ export async function uploadSchoolLogoAction(formData: FormData) {
     const pin = String(formData.get('pin') || '');
     const file = formData.get('file') as File | null;
 
-    assertAdmin(pin);
+    await assertAdmin(pin);
     if (!file) {
       return { success: false as const, error: 'กรุณาเลือกไฟล์รูปโลโก้' };
     }

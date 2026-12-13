@@ -12,11 +12,30 @@ export default async function EventVotePage({
 }) {
   const { slug } = await params;
 
-  const { data: event } = await supabaseAdmin
+  const eventWithFlag = await supabaseAdmin
     .from('events')
-    .select('id, title, is_open')
+    .select('id, title, is_open, show_scoreboard')
     .eq('slug', slug)
     .single();
+
+  let event: { id: string; title: string; is_open: boolean; show_scoreboard: boolean } | null =
+    null;
+
+  if (eventWithFlag.error && eventWithFlag.error.message?.includes('show_scoreboard')) {
+    const fallback = await supabaseAdmin
+      .from('events')
+      .select('id, title, is_open')
+      .eq('slug', slug)
+      .single();
+    if (fallback.data) {
+      event = { ...fallback.data, show_scoreboard: false };
+    }
+  } else if (eventWithFlag.data) {
+    event = {
+      ...eventWithFlag.data,
+      show_scoreboard: Boolean(eventWithFlag.data.show_scoreboard),
+    };
+  }
 
   if (!event) notFound();
 
@@ -35,6 +54,7 @@ export default async function EventVotePage({
       eventTitle={event.title}
       eventSlug={slug}
       isOpen={event.is_open}
+      showScoreboard={event.show_scoreboard}
       candidates={candidates ?? []}
       schoolName={settings.schoolName}
       logoUrl={settings.logoUrl}

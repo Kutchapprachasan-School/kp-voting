@@ -46,11 +46,6 @@ export default function VoterHelpDesk({ pin, eventId }: Props) {
 
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault();
-    if (!pin) {
-      setFeedback({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนค้นหา' });
-      return;
-    }
-
     setSearching(true);
     setFeedback(null);
     setEditingId(null);
@@ -76,11 +71,6 @@ export default function VoterHelpDesk({ pin, eventId }: Props) {
   }
 
   async function handleSaveInlineEdit(voterId: string) {
-    if (!pin) {
-      setFeedback({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนบันทึก' });
-      return;
-    }
-
     setSavingEdit(true);
     const res = await updateSingleVoterAction(pin, {
       eventId,
@@ -102,11 +92,6 @@ export default function VoterHelpDesk({ pin, eventId }: Props) {
 
   async function handleAddStudent(e: React.FormEvent) {
     e.preventDefault();
-    if (!pin) {
-      setFeedback({ type: 'err', text: 'กรุณากรอก Admin PIN ด้านบนก่อนเพิ่มรายชื่อ' });
-      return;
-    }
-
     setAdding(true);
     setFeedback(null);
 

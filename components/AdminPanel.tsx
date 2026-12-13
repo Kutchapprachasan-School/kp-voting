@@ -9,8 +9,10 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   Home,
-  Lock,
+  LogOut,
   Menu,
   Plus,
   Settings,
@@ -21,11 +23,13 @@ import {
   X,
 } from 'lucide-react';
 import {
+  adminLogoutAction,
   copyVotersAction,
   createEventAction,
   importCandidatesAction,
   importVotersAction,
   toggleEventStatusAction,
+  toggleScoreboardVisibilityAction,
 } from '@/app/actions';
 import type { AppSettings } from '@/lib/app-settings';
 import SchoolBrand from './SchoolBrand';
@@ -36,7 +40,13 @@ import CandidateManager, { type ManagedCandidate } from './CandidateManager';
 import SchoolSettingsCard from './SchoolSettingsCard';
 import EventDangerZone from './EventDangerZone';
 
-type EventItem = { id: string; title: string; slug: string; is_open: boolean };
+type EventItem = {
+  id: string;
+  title: string;
+  slug: string;
+  is_open: boolean;
+  show_scoreboard: boolean;
+};
 type CandidateRow = { candidate_no: number; name: string; detail?: string; image_url?: string };
 type VoterRow = { student_id: string; verify_code?: string; classroom?: string };
 
@@ -61,9 +71,10 @@ export default function AdminPanel({
   stats,
 }: Props) {
   const router = useRouter();
-  const [pin, setPin] = useState('');
+  const pin = '';
   const [schoolSettings, setSchoolSettings] = useState<AppSettings>(initialSchoolSettings);
   const [isOpen, setIsOpen] = useState(activeEvent?.is_open ?? false);
+  const [showScoreboard, setShowScoreboard] = useState(activeEvent?.show_scoreboard ?? false);
   const [tab, setTab] = useState<'candidates' | 'voters'>('candidates');
   const [activeNav, setActiveNav] = useState<'overview' | 'events' | 'candidates' | 'voters' | 'settings'>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -136,7 +147,6 @@ export default function AdminPanel({
 
   async function handleCreateEvent(e: React.FormEvent) {
     e.preventDefault();
-    if (!pin) return setStatusMsg('กรุณากรอก Admin PIN ก่อนสร้างงานประกวด');
     setBusy(true);
     setStatusMsg(null);
 
@@ -156,7 +166,6 @@ export default function AdminPanel({
 
   async function handleCopyVoters() {
     if (!activeEvent) return;
-    if (!pin) return setStatusMsg('กรุณากรอก Admin PIN ก่อนดำเนินการ');
     if (!copySourceId) return setStatusMsg('กรุณาเลือกงานต้นทางที่ต้องการดึงรายชื่อนักเรียน');
 
     setBusy(true);
@@ -173,7 +182,6 @@ export default function AdminPanel({
 
   async function handleUpload() {
     if (!activeEvent) return;
-    if (!pin) return setStatusMsg('กรุณากรอก Admin PIN ก่อนอัปโหลด');
     setBusy(true);
     setStatusMsg(null);
 
@@ -201,7 +209,6 @@ export default function AdminPanel({
 
   async function handleToggleOpen() {
     if (!activeEvent) return;
-    if (!pin) return setStatusMsg('กรุณากรอก Admin PIN ก่อนเปลี่ยนสถานะ');
     setBusy(true);
     const nextState = !isOpen;
     const res = await toggleEventStatusAction(pin, activeEvent.id, nextState);
@@ -213,6 +220,30 @@ export default function AdminPanel({
       setStatusMsg(`ผิดพลาด: ${res.error}`);
     }
     setBusy(false);
+  }
+
+  async function handleToggleScoreboard() {
+    if (!activeEvent) return;
+    setBusy(true);
+    const nextState = !showScoreboard;
+    const res = await toggleScoreboardVisibilityAction(pin, activeEvent.id, nextState);
+    if (res.success) {
+      setShowScoreboard(nextState);
+      setStatusMsg(
+        nextState
+          ? 'เปิดให้นักเรียนดูผลคะแนนสด/อันดับแล้ว'
+          : 'ซ่อนผลคะแนนสดแล้ว (เห็นได้เฉพาะผู้ดูแลระบบ)'
+      );
+      router.refresh();
+    } else {
+      setStatusMsg(`ผิดพลาด: ${res.error}`);
+    }
+    setBusy(false);
+  }
+
+  async function handleLogout() {
+    await adminLogoutAction();
+    router.refresh();
   }
 
   function handleDownloadTemplate(format: 'xlsx' | 'csv') {
@@ -363,7 +394,7 @@ export default function AdminPanel({
         </nav>
       </div>
 
-      <div className="border-t border-slate-100 pt-3">
+      <div className="space-y-1 border-t border-slate-100 pt-3">
         <Link
           href="/"
           className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-slate-500 transition hover:bg-slate-50 hover:text-slate-800"
@@ -371,6 +402,14 @@ export default function AdminPanel({
           <span>หน้าโหวตนักเรียน</span>
           <ExternalLink className="h-3.5 w-3.5" />
         </Link>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          <span>ออกจากระบบ</span>
+        </button>
       </div>
     </div>
   );
@@ -398,7 +437,7 @@ export default function AdminPanel({
       {/* พื้นที่ทำงานหลัก */}
       <main id="overview-top" className="min-w-0 flex-1 p-4 sm:p-6 lg:p-7">
         <div className="mx-auto max-w-7xl space-y-5">
-          {/* แถวหัวข้อหลัก + Admin PIN */}
+          {/* แถวหัวข้อหลัก */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <button
@@ -412,21 +451,6 @@ export default function AdminPanel({
               <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-2xl">
                 แผงควบคุมผู้ดูแลระบบ (Admin Dashboard)
               </h1>
-            </div>
-
-            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 shadow-xs">
-              <Lock className="h-3.5 w-3.5 text-slate-400" />
-              <label htmlFor="admin-pin-input" className="text-xs font-medium text-slate-500">
-                Admin PIN:
-              </label>
-              <input
-                id="admin-pin-input"
-                type="password"
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                placeholder="••••"
-                className="w-24 bg-transparent text-xs font-semibold text-slate-900 outline-none placeholder:text-slate-400"
-              />
             </div>
           </div>
 
@@ -492,6 +516,28 @@ export default function AdminPanel({
                     <span>เปิดจอ Live Scoreboard</span>
                     <ExternalLink className="h-3.5 w-3.5" />
                   </a>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleToggleScoreboard}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs transition disabled:opacity-60 ${
+                      showScoreboard
+                        ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {showScoreboard ? (
+                      <>
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>กำลังแสดงอันดับสด</span>
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff className="h-3.5 w-3.5" />
+                        <span>ซ่อนอันดับสดอยู่</span>
+                      </>
+                    )}
+                  </button>
                   <button
                     type="button"
                     disabled={busy}
@@ -806,7 +852,7 @@ export default function AdminPanel({
             </>
           ) : (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-              ยังไม่มีงานประกวด กรุณากรอก Admin PIN และสร้างงานประกวดใหม่ด้านบน
+              ยังไม่มีงานประกวด กรุณากดปุ่ม &ldquo;สร้างงานประกวดใหม่&rdquo; ด้านบน
             </div>
           )}
         </div>
