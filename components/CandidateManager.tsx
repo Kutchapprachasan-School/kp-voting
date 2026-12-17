@@ -1,8 +1,21 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FileSpreadsheet, ImagePlus, Images, Medal, Pencil, Plus, RefreshCw, Star, Trash2, User } from 'lucide-react';
+import {
+  ChevronDown,
+  FileSpreadsheet,
+  ImagePlus,
+  Images,
+  Medal,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Star,
+  Trash2,
+  User,
+} from 'lucide-react';
 import {
   addSingleCandidateAction,
   deleteCandidateAction,
@@ -64,10 +77,13 @@ export default function CandidateManager({
   onRequestImport,
 }: Props) {
   const router = useRouter();
+  const bulkInputRef = useRef<HTMLInputElement>(null);
   const [candidates, setCandidates] = useState(initialCandidates);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [bulkProgress, setBulkProgress] = useState<{ current: number; total: number } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Modal แก้ไขผู้เข้าประกวด
@@ -343,45 +359,74 @@ export default function CandidateManager({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <label
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 ${
-              bulkProgress || !candidates.length ? 'pointer-events-none opacity-50' : ''
-            }`}
-          >
-            <Images className="h-3.5 w-3.5" />
-            <span>
-              {bulkProgress
-                ? `กำลังอัปโหลด ${bulkProgress.current}/${bulkProgress.total}`
-                : 'อัปโหลดหลายรูป'}
-            </span>
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              disabled={bulkProgress !== null || !candidates.length}
-              onChange={handleBulkImageUpload}
-              className="hidden"
-            />
-          </label>
+        <div className="relative flex flex-wrap items-center gap-2">
+          <input
+            ref={bulkInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            disabled={bulkProgress !== null || !candidates.length}
+            onChange={handleBulkImageUpload}
+            className="hidden"
+          />
+
           <button
             type="button"
-            onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+            onClick={() => {
+              setToolsOpen(false);
+              openAddModal();
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
           >
             <Plus className="h-3.5 w-3.5" />
             เพิ่มผู้เข้าประกวด
           </button>
-          {onRequestImport && (
+
+          <div className="relative">
             <button
               type="button"
-              onClick={onRequestImport}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+              onClick={() => setToolsOpen((prev) => !prev)}
+              aria-expanded={toolsOpen}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
             >
-              <FileSpreadsheet className="h-3.5 w-3.5" />
-              นำเข้าจาก Excel
+              <span>
+                {bulkProgress
+                  ? `กำลังอัปโหลด ${bulkProgress.current}/${bulkProgress.total}`
+                  : 'เครื่องมือ'}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
             </button>
-          )}
+
+            {toolsOpen && (
+              <div className="absolute right-0 top-11 z-20 w-52 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                <button
+                  type="button"
+                  disabled={bulkProgress !== null || !candidates.length}
+                  onClick={() => {
+                    setToolsOpen(false);
+                    bulkInputRef.current?.click();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Images className="h-3.5 w-3.5 text-blue-600" />
+                  <span>อัปโหลดหลายรูป (WebP)</span>
+                </button>
+                {onRequestImport && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolsOpen(false);
+                      onRequestImport();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>นำเข้าจาก Excel</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -499,13 +544,13 @@ export default function CandidateManager({
                   </div>
                 </div>
 
-                {/* แถวปุ่มดำเนินการ 3 ปุ่ม */}
-                <div className="grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-2.5">
-                  <label className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white py-1.5 text-[11px] font-medium text-slate-700 transition hover:bg-slate-50">
+                {/* แถวปุ่มดำเนินการแบบกระชับ: ปุ่มหลักเปลี่ยนรูป + เมนู ⋯ */}
+                <div className="relative flex items-center gap-1.5 border-t border-slate-100 pt-2.5">
+                  <label className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50">
                     <RefreshCw
-                      className={`h-3 w-3 ${uploadingId === c.id ? 'animate-spin text-blue-600' : 'text-slate-500'}`}
+                      className={`h-3.5 w-3.5 ${uploadingId === c.id ? 'animate-spin text-blue-600' : 'text-slate-500'}`}
                     />
-                    <span>{uploadingId === c.id ? 'กำลัง...' : 'เปลี่ยนรูป'}</span>
+                    <span>{uploadingId === c.id ? 'กำลังอัปโหลด...' : 'เปลี่ยนรูป'}</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -515,25 +560,50 @@ export default function CandidateManager({
                     />
                   </label>
 
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(c)}
-                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white py-1.5 text-[11px] font-medium text-slate-700 transition hover:bg-slate-50"
-                  >
-                    <Pencil className="h-3 w-3 text-slate-500" />
-                    <span>แก้ไข</span>
-                  </button>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenMenuId((prev) => (prev === c.id ? null : c.id))
+                      }
+                      aria-label={`จัดการหมายเลข ${c.candidate_no}`}
+                      aria-expanded={openMenuId === c.id}
+                      className="flex h-8 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50"
+                    >
+                      <MoreHorizontal className="h-4 w-4" />
+                    </button>
 
-                  <button
-                    type="button"
-                    disabled={isOpen || busyId === c.id}
-                    onClick={() => handleDelete(c)}
-                    title={isOpen ? 'ปิดรับโหวตก่อนลบ' : 'ลบผู้เข้าประกวด'}
-                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-rose-200 bg-white py-1.5 text-[11px] font-medium text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    <span>{busyId === c.id ? '...' : 'ลบ'}</span>
-                  </button>
+                    {openMenuId === c.id && (
+                      <div className="absolute right-0 bottom-10 z-20 w-40 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            openEditModal(c);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                        >
+                          <Pencil className="h-3.5 w-3.5 text-slate-500" />
+                          <span>แก้ไขข้อมูล</span>
+                        </button>
+
+                        {!isOpen && (
+                          <button
+                            type="button"
+                            disabled={busyId === c.id}
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              handleDelete(c);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>{busyId === c.id ? 'กำลังลบ...' : 'ลบผู้สมัคร'}</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             );

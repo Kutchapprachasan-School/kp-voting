@@ -7,6 +7,7 @@ import * as XLSX from 'xlsx';
 import {
   BarChart3,
   CheckCircle2,
+  ChevronDown,
   Download,
   ExternalLink,
   Eye,
@@ -109,6 +110,7 @@ export default function AdminPanel({
       : 'overview'
   );
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [eventToolsOpen, setEventToolsOpen] = useState(false);
 
   // State สร้างงานประกวดใหม่
   const [showCreateForm, setShowCreateForm] = useState(events.length === 0);
@@ -488,7 +490,7 @@ export default function AdminPanel({
             </div>
 
             {activeNav !== 'settings' && (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex max-w-full flex-wrap items-center gap-2">
                 <select
                   id="event-selector"
                   aria-label="เลือกงานประกวด"
@@ -496,7 +498,7 @@ export default function AdminPanel({
                   onChange={(e) =>
                     router.push(`/admin?eventId=${e.target.value}&section=${activeNav}`)
                   }
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 shadow-xs outline-none focus:border-blue-500 sm:text-sm"
+                  className="max-w-full min-w-0 truncate rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900 shadow-xs outline-none focus:border-blue-500 sm:max-w-xs sm:text-sm"
                 >
                   {events.length === 0 ? (
                     <option value="">ยังไม่มีงานประกวด</option>
@@ -557,7 +559,7 @@ export default function AdminPanel({
                   <button
                     type="button"
                     onClick={() => setShowCreateForm((v) => !v)}
-                    className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     {showCreateForm ? 'ปิดฟอร์ม' : 'สร้างงานประกวดใหม่'}
@@ -602,7 +604,7 @@ export default function AdminPanel({
                       onClick={handleToggleOpen}
                       className={`rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-xs transition disabled:opacity-60 ${
                         isOpen
-                          ? 'bg-rose-500 hover:bg-rose-600'
+                          ? 'bg-rose-600 hover:bg-rose-700'
                           : 'bg-emerald-600 hover:bg-emerald-700'
                       }`}
                     >
@@ -630,21 +632,43 @@ export default function AdminPanel({
                         </>
                       )}
                     </button>
-                    <ExportExcelButton
-                      pin={pin}
-                      eventId={activeEvent.id}
-                      eventSlug={activeEvent.slug}
-                      onStatus={(msg) => setStatusMsg(msg || null)}
-                    />
-                    <a
-                      href={`/scoreboard/${activeEvent.slug}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800"
-                    >
-                      <span>เปิดจอ Live Scoreboard</span>
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
+
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setEventToolsOpen((prev) => !prev)}
+                        aria-expanded={eventToolsOpen}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+                      >
+                        <span>เครื่องมือ</span>
+                        <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+                      </button>
+
+                      {eventToolsOpen && (
+                        <div className="absolute left-0 top-11 z-20 w-56 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg sm:left-auto sm:right-0">
+                          <ExportExcelButton
+                            pin={pin}
+                            eventId={activeEvent.id}
+                            eventSlug={activeEvent.slug}
+                            onStatus={(msg) => {
+                              setEventToolsOpen(false);
+                              setStatusMsg(msg || null);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-60"
+                          />
+                          <a
+                            href={`/scoreboard/${activeEvent.slug}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={() => setEventToolsOpen(false)}
+                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5 text-slate-500" />
+                            <span>เปิดจอ Live Scoreboard</span>
+                          </a>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
               </section>

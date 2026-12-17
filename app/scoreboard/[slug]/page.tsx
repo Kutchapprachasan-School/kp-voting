@@ -49,25 +49,25 @@ export default async function EventScoreboardPage({
   const isAdmin = await isAdminAuthenticated();
   if (!event.show_scoreboard && !isAdmin) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 p-6 text-center text-white">
-        <div className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900/70 p-8">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-800 text-amber-400">
-            <Lock className="h-7 w-7" />
+      <div className="bg-vibrant-dots flex min-h-screen flex-col items-center justify-center p-6 text-center text-slate-900">
+        <div className="w-full max-w-md rounded-3xl border-2 border-slate-900 bg-white p-8 block-shadow-lg">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-slate-900 bg-[#FFB800] text-slate-900 block-shadow-sm">
+            <Lock className="h-7 w-7 stroke-[2.3]" />
           </div>
-          <h1 className="mt-4 text-xl font-bold">{event.title}</h1>
-          <p className="mt-2 text-sm text-slate-400">
+          <h1 className="mt-4 text-xl font-black">{event.title}</h1>
+          <p className="mt-2 text-sm font-semibold text-slate-600">
             ผู้ดูแลระบบยังไม่เปิดให้ดูผลคะแนนสดในขณะนี้
           </p>
           <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
             <Link
               href={`/vote/${event.slug}`}
-              className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
+              className="rounded-xl border-2 border-slate-900 bg-[#D4FF2A] px-5 py-2.5 text-sm font-black text-slate-900 block-shadow-sm transition hover:bg-[#C3F514] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
             >
               กลับไปหน้าโหวต
             </Link>
             <Link
               href="/admin"
-              className="rounded-xl border border-slate-700 bg-slate-900 px-5 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-slate-800"
+              className="rounded-xl border-2 border-slate-900 bg-white px-5 py-2.5 text-sm font-extrabold text-slate-900 transition hover:bg-slate-100"
             >
               สำหรับผู้ดูแลระบบ
             </Link>

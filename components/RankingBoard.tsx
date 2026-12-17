@@ -15,7 +15,43 @@ export type RankItem = {
 type Props = {
   items: RankItem[];
   theme?: 'light' | 'dark';
+  variant?: 'default' | 'vibrant';
 };
+
+const VIBRANT_PODIUM = {
+  1: {
+    rankLabel: '1ST',
+    medalLabel: 'เหรียญทอง',
+    block: 'bg-[#FFB800] text-slate-900',
+    tagColor: 'text-[#FFB800]',
+    minH: 'min-h-[195px] sm:min-h-[250px]',
+    photo: 'h-16 w-16 sm:h-24 sm:w-24',
+  },
+  2: {
+    rankLabel: '2ND',
+    medalLabel: 'เหรียญเงิน',
+    block: 'bg-[#F472B6] text-slate-900',
+    tagColor: 'text-[#EC4899]',
+    minH: 'min-h-[170px] sm:min-h-[215px]',
+    photo: 'h-14 w-14 sm:h-20 sm:w-20',
+  },
+  3: {
+    rankLabel: '3RD',
+    medalLabel: 'เหรียญทองแดง',
+    block: 'bg-[#22D3EE] text-slate-900',
+    tagColor: 'text-[#06B6D4]',
+    minH: 'min-h-[150px] sm:min-h-[190px]',
+    photo: 'h-14 w-14 sm:h-20 sm:w-20',
+  },
+} as const;
+
+const VIBRANT_BARS = [
+  'bg-[#EC4899]',
+  'bg-[#7C3AED]',
+  'bg-[#06B6D4]',
+  'bg-[#FFB800]',
+  'bg-[#84CC16]',
+] as const;
 
 const TOKENS = {
   light: {
@@ -75,8 +111,9 @@ function pct(votes: number, total: number) {
   return total > 0 ? ((votes / total) * 100).toFixed(1) : '0.0';
 }
 
-export default function RankingBoard({ items, theme = 'light' }: Props) {
+export default function RankingBoard({ items, theme = 'light', variant = 'default' }: Props) {
   const t = TOKENS[theme];
+  const isVibrant = variant === 'vibrant';
 
   const ranked = useMemo(
     () =>
@@ -116,9 +153,229 @@ export default function RankingBoard({ items, theme = 'light' }: Props) {
   if (ranked.length === 0) {
     return (
       <div
-        className={`rounded-2xl border border-dashed p-10 text-center text-sm ${t.card} ${t.muted}`}
+        className={
+          isVibrant
+            ? 'rounded-2xl border-2 border-dashed border-slate-900 bg-white p-10 text-center text-sm font-bold text-slate-600 block-shadow-sm'
+            : `rounded-2xl border border-dashed p-10 text-center text-sm ${t.card} ${t.muted}`
+        }
       >
         ยังไม่มีรายชื่อผู้เข้าประกวดในระบบ
+      </div>
+    );
+  }
+
+  if (isVibrant) {
+    return (
+      <div className="space-y-5">
+        {/* แท่นรับรางวัล 3D บล็อกสีคอนทราสต์สูง (อันดับ 2 | 1 | 3) */}
+        {podiumSlots.length > 0 && (
+          <div className="relative overflow-hidden rounded-3xl border-2 border-slate-900 bg-white px-2.5 pt-6 sm:px-6 block-shadow">
+            {/* ประกายตกแต่งมุมบน */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 28 28"
+              className="pointer-events-none absolute left-4 top-4 h-5 w-5 text-[#EC4899] sm:h-6 sm:w-6"
+              fill="currentColor"
+            >
+              <path d="M14 1L16.8 11.2L27 14L16.8 16.8L14 27L11.2 16.8L1 14L11.2 11.2L14 1Z" />
+            </svg>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 28 28"
+              className="pointer-events-none absolute right-4 top-4 h-5 w-5 text-[#FFB800] sm:h-6 sm:w-6"
+              fill="currentColor"
+            >
+              <path d="M14 1L16.8 11.2L27 14L16.8 16.8L14 27L11.2 16.8L1 14L11.2 11.2L14 1Z" />
+            </svg>
+
+            <div className="flex items-end justify-center gap-2 sm:gap-4">
+              {podiumSlots.map((c) => {
+                const rank = podiumRankOf(c.id) as 1 | 2 | 3;
+                const meta = VIBRANT_PODIUM[rank];
+                return (
+                  <div
+                    key={c.id}
+                    className={`flex min-w-0 flex-1 flex-col items-center ${
+                      rank === 1 ? 'max-w-[270px]' : 'max-w-[220px]'
+                    }`}
+                  >
+                    {/* ป้ายอันดับเหนือแท่น */}
+                    <div className="mb-1.5 flex items-center gap-1">
+                      {rank === 1 ? (
+                        <Crown
+                          className="h-5 w-5 fill-[#FFB800] text-slate-900 sm:h-7 sm:w-7"
+                          strokeWidth={2.3}
+                        />
+                      ) : (
+                        <Medal
+                          className="h-4 w-4 text-slate-900 sm:h-5 sm:w-5"
+                          strokeWidth={2.3}
+                        />
+                      )}
+                      <span
+                        className={`text-xl font-black tracking-tight sm:text-3xl ${meta.tagColor}`}
+                        style={{
+                          WebkitTextStroke: '1.5px #0f172a',
+                          textShadow: '2px 2px 0 #0f172a',
+                        }}
+                      >
+                        {meta.rankLabel}
+                      </span>
+                    </div>
+
+                    {/* ตัวแท่นรับรางวัลแบบบล็อกสีพร้อมรูปและคะแนน */}
+                    <div
+                      className={`flex w-full flex-col items-center justify-between rounded-t-2xl border-2 border-b-0 border-slate-900 px-2 pb-4 pt-3.5 text-center shadow-[4px_0_0_0_#0F172A] sm:px-3.5 sm:pb-5 sm:pt-4 ${meta.block} ${meta.minH}`}
+                      title={`อันดับ ${rank} (${meta.medalLabel})`}
+                    >
+                      <div className="flex w-full flex-col items-center">
+                        <div className="relative">
+                          <div
+                            className={`overflow-hidden rounded-full border-2 border-slate-900 bg-white ${meta.photo}`}
+                          >
+                            {c.image_url ? (
+                              <img
+                                src={c.image_url}
+                                alt={c.name}
+                                className="h-full w-full object-cover object-top"
+                              />
+                            ) : (
+                              <div className="flex h-full items-center justify-center text-base font-black text-slate-500">
+                                #{c.candidate_no}
+                              </div>
+                            )}
+                          </div>
+                          <span className="absolute -right-2 -top-1 rounded-lg border-2 border-slate-900 bg-white px-1.5 py-0.5 text-[10px] font-black text-slate-900 shadow-[1.5px_1.5px_0_0_#0F172A] sm:text-xs">
+                            #{String(c.candidate_no).padStart(2, '0')}
+                          </span>
+                        </div>
+
+                        <p className="mt-2.5 line-clamp-2 w-full text-xs font-black leading-snug text-slate-900 sm:text-sm">
+                          {c.name}
+                        </p>
+                        {c.detail && (
+                          <p className="mt-0.5 w-full truncate text-[10px] font-bold text-slate-800/80 sm:text-xs">
+                            {c.detail}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="mt-2.5 inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full border-2 border-slate-900 bg-white px-2.5 py-1 text-[11px] font-black tabular-nums text-slate-900 shadow-[2px_2px_0_0_#0F172A] sm:px-3 sm:text-xs">
+                        <span>{c.total_votes.toLocaleString()}</span>
+                        <span className="font-bold text-slate-600">
+                          ({pct(c.total_votes, totalVotes)}%)
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* อันดับ 4-10: แสดงรูป + แถบสีคอนทราสต์สูง */}
+        {photoRows.length > 0 && (
+          <div className="space-y-2.5">
+            {podium.length > 0 && (
+              <p className="inline-block rounded-lg border-2 border-slate-900 bg-[#FFF3BF] px-2.5 py-0.5 text-xs font-black text-slate-900">
+                อันดับ 4 – 10
+              </p>
+            )}
+            <div className="space-y-2.5">
+              {photoRows.map(({ c, rank }, idx) => {
+                const barWidth =
+                  c.total_votes > 0 ? Math.max(6, Math.round((c.total_votes / maxVotes) * 100)) : 0;
+                const barColor = VIBRANT_BARS[idx % VIBRANT_BARS.length];
+                return (
+                  <div
+                    key={c.id}
+                    className="flex items-center gap-3 rounded-2xl border-2 border-slate-900 bg-white p-2.5 block-shadow-sm sm:p-3"
+                  >
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-slate-900 bg-[#D4FF2A] text-sm font-black tabular-nums text-slate-900">
+                      {rank}
+                    </div>
+                    <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border-2 border-slate-900 bg-slate-100">
+                      {c.image_url ? (
+                        <img
+                          src={c.image_url}
+                          alt={c.name}
+                          className="h-full w-full object-cover object-top"
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-xs font-black text-slate-500">
+                          #{c.candidate_no}
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="truncate text-sm font-black text-slate-900">
+                          <span className="mr-1.5 font-extrabold text-[#6D28D9]">
+                            #{String(c.candidate_no).padStart(2, '0')}
+                          </span>
+                          {c.name}
+                          {c.detail && (
+                            <span className="ml-1.5 text-[11px] font-bold text-slate-500">
+                              ({c.detail})
+                            </span>
+                          )}
+                        </p>
+                        <p className="shrink-0 text-sm font-black tabular-nums text-slate-900">
+                          {c.total_votes.toLocaleString()}
+                          <span className="ml-1 text-[11px] font-bold text-slate-600">
+                            ({pct(c.total_votes, totalVotes)}%)
+                          </span>
+                        </p>
+                      </div>
+                      <div className="mt-1.5 h-3 w-full overflow-hidden rounded-full border-2 border-slate-900 bg-slate-100">
+                        <div
+                          className={`h-full rounded-full transition-all duration-700 ${barColor}`}
+                          style={{ width: `${barWidth}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* อันดับ 11 เป็นต้นไป: รายการอย่างเดียว ไม่แสดงรูป */}
+        {compact.length > 0 && (
+          <div className="space-y-2.5">
+            <p className="inline-block rounded-lg border-2 border-slate-900 bg-[#E0F2FE] px-2.5 py-0.5 text-xs font-black text-slate-900">
+              อันดับ 11 เป็นต้นไป ({compact.length} รายการ)
+            </p>
+            <div className="divide-y-2 divide-slate-900 overflow-hidden rounded-2xl border-2 border-slate-900 bg-white block-shadow-sm">
+              {compact.map(({ c, rank }) => (
+                <div key={c.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                  <span className="w-7 shrink-0 text-center text-xs font-black tabular-nums text-slate-600">
+                    {rank}
+                  </span>
+                  <p className="min-w-0 flex-1 truncate text-xs font-extrabold text-slate-900 sm:text-sm">
+                    <span className="mr-1.5 font-black text-[#6D28D9]">
+                      #{String(c.candidate_no).padStart(2, '0')}
+                    </span>
+                    {c.name}
+                    {c.detail && (
+                      <span className="ml-1.5 text-[11px] font-bold text-slate-500">
+                        ({c.detail})
+                      </span>
+                    )}
+                  </p>
+                  <p className="shrink-0 text-xs font-black tabular-nums text-slate-900 sm:text-sm">
+                    {c.total_votes.toLocaleString()}
+                    <span className="ml-1 text-[10px] font-bold text-slate-600">
+                      ({pct(c.total_votes, totalVotes)}%)
+                    </span>
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     );
   }

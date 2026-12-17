@@ -10,12 +10,31 @@
   }
 
   ::selection {
-    background-color: #dbeafe;
-    color: #1e3a8a;
+    background-color: #d4ff2a;
+    color: #0f172a;
   }
 
   :focus-visible {
-    outline: 2px solid #2563eb;
+    outline: 2px solid #0f172a;
     outline-offset: 2px;
   }
+}
+
+/* Vibrant & Block-based subtle dot grid backdrop for public voting & stage scoreboard */
+.bg-vibrant-dots {
+  background-color: #fffdf7;
+  background-image: radial-gradient(#cbd5e1 1.25px, transparent 1.25px);
+  background-size: 20px 20px;
+}
+
+.block-shadow {
+  box-shadow: 4px 4px 0 0 #0f172a;
+}
+
+.block-shadow-sm {
+  box-shadow: 2px 2px 0 0 #0f172a;
+}
+
+.block-shadow-lg {
+  box-shadow: 6px 6px 0 0 #0f172a;
 }
