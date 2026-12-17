@@ -24,19 +24,160 @@ function levelOf(classroom: string) {
   return (idx > 0 ? classroom.slice(0, idx) : classroom).trim();
 }
 
+type PlotItem = {
+  key: string;
+  label: string;
+  voted: number;
+  total: number;
+  pct: number;
+  tooltip: string;
+};
+
+type PlotProps = {
+  items: PlotItem[];
+  mode: Mode;
+  height: number;
+  verticalLabels?: boolean;
+  maxBarWidthClass?: string;
+  minItemWidth?: number;
+  isVibrant: boolean;
+};
+
+const GRID_LINES = [100, 75, 50, 25, 0] as const;
+
+function TurnoutBarPlot({
+  items,
+  mode,
+  height,
+  verticalLabels = false,
+  maxBarWidthClass = 'max-w-[22px]',
+  minItemWidth = 34,
+  isVibrant,
+}: PlotProps) {
+  const maxTotal = Math.max(1, ...items.map((i) => i.total));
+  const labelHeight = verticalLabels ? 46 : 26;
+
+  return (
+    <div className="flex gap-2">
+      {/* แกน Y */}
+      <div
+        className="flex shrink-0 flex-col justify-between text-right text-[10px] font-semibold tabular-nums text-slate-400"
+        style={{ height: height + labelHeight, paddingBottom: labelHeight }}
+      >
+        {GRID_LINES.map((g) => (
+          <span key={g} className="leading-none">
+            {mode === 'percent' ? `${g}%` : Math.round((g / 100) * maxTotal)}
+          </span>
+        ))}
+      </div>
+
+      <div className="min-w-0 flex-1 overflow-x-auto pb-1">
+        <div
+          className="relative"
+          style={{ minWidth: items.length * minItemWidth, height: height + labelHeight }}
+        >
+          {/* เส้นกริด */}
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 flex flex-col justify-between"
+            style={{ height }}
+          >
+            {GRID_LINES.map((g) => (
+              <div key={g} className="border-t border-dashed border-slate-200" />
+            ))}
+          </div>
+
+          <div className="relative flex h-full items-end gap-1.5">
+            {items.map((item) => (
+              <div
+                key={item.key}
+                title={item.tooltip}
+                className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end"
+              >
+                <div
+                  className="relative flex w-full flex-col items-center justify-end"
+                  style={{ height }}
+                >
+                  {mode === 'percent' ? (
+                    <>
+                      <span
+                        className={`mb-0.5 font-bold tabular-nums text-slate-700 ${
+                          verticalLabels ? 'text-[9px]' : 'text-[11px] font-black'
+                        }`}
+                      >
+                        {item.pct >= 100
+                          ? '100%'
+                          : verticalLabels
+                            ? item.pct.toFixed(0)
+                            : `${item.pct.toFixed(1)}%`}
+                      </span>
+                      <div
+                        className={`w-full rounded-t-md transition-all duration-500 group-hover:opacity-85 ${maxBarWidthClass} ${
+                          isVibrant ? 'border-2 border-b-0 border-slate-900' : ''
+                        } ${barColor(item.pct)}`}
+                        style={{
+                          height: `${Math.max(item.pct > 0 ? 3 : 0, (item.pct / 100) * (height - 18))}px`,
+                        }}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <span
+                        className={`mb-0.5 font-bold tabular-nums text-slate-700 ${
+                          verticalLabels ? 'text-[9px]' : 'text-[11px] font-black'
+                        }`}
+                      >
+                        {item.voted}
+                      </span>
+                      <div
+                        className={`flex w-full flex-col justify-end overflow-hidden rounded-t-md bg-slate-200 transition-all duration-500 group-hover:opacity-85 ${maxBarWidthClass} ${
+                          isVibrant ? 'border-2 border-b-0 border-slate-900' : ''
+                        }`}
+                        style={{
+                          height: `${Math.max(3, (item.total / maxTotal) * (height - 18))}px`,
+                        }}
+                      >
+                        <div
+                          className="w-full bg-emerald-500"
+                          style={{
+                            height: `${item.total > 0 ? (item.voted / item.total) * 100 : 0}%`,
+                          }}
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {verticalLabels ? (
+                  <div className="mt-1 flex h-[40px] w-full items-start justify-center">
+                    <span className="rotate-180 text-[10px] font-semibold text-slate-600 [writing-mode:vertical-rl]">
+                      {item.label}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="mt-1 flex h-[20px] w-full items-center justify-center">
+                    <span className="truncate text-xs font-extrabold text-slate-900">
+                      {item.label}
+                    </span>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ClassroomTurnoutChart({
   classrooms,
   compact = false,
   variant = 'default',
 }: Props) {
   const [mode, setMode] = useState<Mode>('percent');
-  const chartHeight = compact ? 150 : 220;
+  const chartHeight = compact ? 150 : 210;
+  const levelChartHeight = compact ? 130 : 165;
   const isVibrant = variant === 'vibrant';
-
-  const maxStudents = useMemo(
-    () => Math.max(1, ...classrooms.map((c) => c.total_students)),
-    [classrooms]
-  );
 
   const levels = useMemo(() => {
     const map = new Map<string, { total: number; voted: number; rooms: number }>();
@@ -57,6 +198,35 @@ export default function ClassroomTurnoutChart({
       }));
   }, [classrooms]);
 
+  const levelPlotItems: PlotItem[] = useMemo(
+    () =>
+      levels.map((lv) => ({
+        key: lv.level,
+        label: lv.level,
+        voted: lv.voted,
+        total: lv.total,
+        pct: lv.pct,
+        tooltip: `${lv.level} (${lv.rooms} ห้อง): ใช้สิทธิ์ ${lv.voted.toLocaleString()}/${lv.total.toLocaleString()} คน (${lv.pct.toFixed(1)}%)`,
+      })),
+    [levels]
+  );
+
+  const roomPlotItems: PlotItem[] = useMemo(
+    () =>
+      classrooms.map((c) => {
+        const pct = Number(c.turnout_percent || 0);
+        return {
+          key: c.classroom,
+          label: c.classroom,
+          voted: c.voted_count,
+          total: c.total_students,
+          pct,
+          tooltip: `${c.classroom}: ใช้สิทธิ์ ${c.voted_count}/${c.total_students} คน (${pct.toFixed(1)}%)`,
+        };
+      }),
+    [classrooms]
+  );
+
   if (classrooms.length === 0) {
     return (
       <div
@@ -71,10 +241,8 @@ export default function ClassroomTurnoutChart({
     );
   }
 
-  const gridLines = [100, 75, 50, 25, 0];
-
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {/* สรุปตามระดับชั้น */}
       {levels.length > 1 && (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
@@ -178,96 +346,43 @@ export default function ClassroomTurnoutChart({
         </div>
       </div>
 
-      {/* กราฟแท่งแนวตั้ง (เลื่อนซ้าย-ขวาได้เมื่อมีหลายห้อง) */}
-      <div className="flex gap-2">
-        {/* แกน Y */}
+      {/* กราฟเปรียบเทียบรายระดับชั้น */}
+      {levels.length > 1 && (
         <div
-          className="flex shrink-0 flex-col justify-between pb-[46px] text-right text-[10px] tabular-nums text-slate-400"
-          style={{ height: chartHeight + 46 }}
+          className={
+            isVibrant
+              ? 'rounded-2xl border-2 border-slate-900 bg-[#FFFDF7] p-3.5'
+              : 'rounded-xl border border-slate-200/80 bg-slate-50/40 p-3.5'
+          }
         >
-          {gridLines.map((g) => (
-            <span key={g} className="leading-none">
-              {mode === 'percent' ? `${g}%` : Math.round((g / 100) * maxStudents)}
-            </span>
-          ))}
+          <p className="mb-2 text-xs font-black text-slate-800">
+            กราฟเปรียบเทียบรายระดับชั้น ({levels.length} ระดับชั้น)
+          </p>
+          <TurnoutBarPlot
+            items={levelPlotItems}
+            mode={mode}
+            height={levelChartHeight}
+            maxBarWidthClass="max-w-[54px]"
+            minItemWidth={48}
+            isVibrant={isVibrant}
+          />
         </div>
+      )}
 
-        <div className="min-w-0 flex-1 overflow-x-auto pb-1">
-          <div
-            className="relative"
-            style={{ minWidth: classrooms.length * 34, height: chartHeight + 46 }}
-          >
-            {/* เส้นกริด */}
-            <div
-              className="pointer-events-none absolute inset-x-0 top-0 flex flex-col justify-between"
-              style={{ height: chartHeight }}
-            >
-              {gridLines.map((g) => (
-                <div key={g} className="border-t border-dashed border-slate-200" />
-              ))}
-            </div>
-
-            <div className="relative flex h-full items-end gap-1">
-              {classrooms.map((c) => {
-                const pct = Number(c.turnout_percent || 0);
-                const tip = `${c.classroom}: ใช้สิทธิ์ ${c.voted_count}/${c.total_students} คน (${pct.toFixed(1)}%)`;
-
-                return (
-                  <div
-                    key={c.classroom}
-                    title={tip}
-                    className="group flex min-w-0 flex-1 flex-col items-center justify-end"
-                    style={{ height: '100%' }}
-                  >
-                    {/* พื้นที่แท่งกราฟ */}
-                    <div
-                      className="relative flex w-full flex-col items-center justify-end"
-                      style={{ height: chartHeight }}
-                    >
-                      {mode === 'percent' ? (
-                        <>
-                          <span className="mb-0.5 text-[9px] font-bold tabular-nums text-slate-600">
-                            {pct >= 100 ? '100' : pct.toFixed(0)}
-                          </span>
-                          <div
-                            className={`w-full max-w-[22px] rounded-t-md transition-all duration-500 group-hover:opacity-80 ${barColor(pct)}`}
-                            style={{ height: `${Math.max(pct > 0 ? 2 : 0, (pct / 100) * (chartHeight - 14))}px` }}
-                          />
-                        </>
-                      ) : (
-                        <>
-                          <span className="mb-0.5 text-[9px] font-bold tabular-nums text-slate-600">
-                            {c.voted_count}
-                          </span>
-                          <div
-                            className="flex w-full max-w-[22px] flex-col justify-end overflow-hidden rounded-t-md bg-slate-200 transition-all duration-500 group-hover:opacity-80"
-                            style={{
-                              height: `${Math.max(2, (c.total_students / maxStudents) * (chartHeight - 14))}px`,
-                            }}
-                          >
-                            <div
-                              className="w-full bg-emerald-500"
-                              style={{
-                                height: `${c.total_students > 0 ? (c.voted_count / c.total_students) * 100 : 0}%`,
-                              }}
-                            />
-                          </div>
-                        </>
-                      )}
-                    </div>
-
-                    {/* ชื่อห้อง (หมุนแนวตั้งให้อ่านง่าย) */}
-                    <div className="mt-1 flex h-[40px] w-full items-start justify-center">
-                      <span className="rotate-180 text-[10px] font-semibold text-slate-600 [writing-mode:vertical-rl]">
-                        {c.classroom}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+      {/* กราฟรายห้องเรียน (เลื่อนซ้าย-ขวาได้เมื่อมีหลายห้อง) */}
+      <div>
+        <p className="mb-2 text-xs font-black text-slate-800">
+          กราฟรายห้องเรียน ({classrooms.length} ห้อง)
+        </p>
+        <TurnoutBarPlot
+          items={roomPlotItems}
+          mode={mode}
+          height={chartHeight}
+          verticalLabels
+          maxBarWidthClass="max-w-[22px]"
+          minItemWidth={34}
+          isVibrant={isVibrant}
+        />
       </div>
     </div>
   );
