@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getAppSettings } from '@/lib/app-settings';
+import { syncEventExpiration } from '@/lib/event-timer';
 import VotingBoard from '@/components/VotingBoard';
 
 export const dynamic = 'force-dynamic';
@@ -39,7 +40,8 @@ export default async function EventVotePage({
 
   if (!event) notFound();
 
-  const [{ data: candidates }, settings] = await Promise.all([
+  const [timerState, candidatesRes, settings] = await Promise.all([
+    syncEventExpiration(event),
     supabaseAdmin
       .from('candidates')
       .select('id, candidate_no, name, detail, image_url')
@@ -53,9 +55,9 @@ export default async function EventVotePage({
       eventId={event.id}
       eventTitle={event.title}
       eventSlug={slug}
-      isOpen={event.is_open}
+      isOpen={timerState.isOpen}
       showScoreboard={event.show_scoreboard}
-      candidates={candidates ?? []}
+      candidates={candidatesRes.data ?? []}
       schoolName={settings.schoolName}
       logoUrl={settings.logoUrl}
     />

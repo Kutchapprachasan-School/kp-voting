@@ -6,6 +6,7 @@ import type { ClassroomTurnoutRow } from '@/app/actions';
 type Props = {
   classrooms: ClassroomTurnoutRow[];
   compact?: boolean;
+  variant?: 'default' | 'vibrant';
 };
 
 type Mode = 'percent' | 'count';
@@ -23,9 +24,14 @@ function levelOf(classroom: string) {
   return (idx > 0 ? classroom.slice(0, idx) : classroom).trim();
 }
 
-export default function ClassroomTurnoutChart({ classrooms, compact = false }: Props) {
+export default function ClassroomTurnoutChart({
+  classrooms,
+  compact = false,
+  variant = 'default',
+}: Props) {
   const [mode, setMode] = useState<Mode>('percent');
   const chartHeight = compact ? 150 : 220;
+  const isVibrant = variant === 'vibrant';
 
   const maxStudents = useMemo(
     () => Math.max(1, ...classrooms.map((c) => c.total_students)),
@@ -53,38 +59,52 @@ export default function ClassroomTurnoutChart({ classrooms, compact = false }: P
 
   if (classrooms.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
+      <div
+        className={
+          isVibrant
+            ? 'rounded-2xl border-2 border-dashed border-slate-900 bg-white p-6 text-center text-xs font-bold text-slate-600'
+            : 'rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500'
+        }
+      >
         ยังไม่มีข้อมูลรายชื่อนักเรียนในงานนี้
       </div>
     );
   }
 
-  const gridLines = mode === 'percent' ? [100, 75, 50, 25, 0] : [100, 75, 50, 25, 0];
+  const gridLines = [100, 75, 50, 25, 0];
 
   return (
     <div className="space-y-3">
       {/* สรุปตามระดับชั้น */}
       {levels.length > 1 && (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
           {levels.map((lv) => (
             <div
               key={lv.level}
-              className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2"
+              className={
+                isVibrant
+                  ? 'rounded-xl border-2 border-slate-900 bg-white px-3 py-2 block-shadow-sm'
+                  : 'rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2'
+              }
             >
               <div className="flex items-baseline justify-between gap-1">
-                <span className="text-xs font-bold text-slate-800">{lv.level}</span>
-                <span className="text-[10px] text-slate-500">{lv.rooms} ห้อง</span>
+                <span className="text-xs font-black text-slate-900">{lv.level}</span>
+                <span className="text-[10px] font-bold text-slate-500">{lv.rooms} ห้อง</span>
               </div>
-              <p className="mt-0.5 text-sm font-extrabold tabular-nums text-slate-900">
+              <p className="mt-0.5 text-sm font-black tabular-nums text-slate-900">
                 {lv.pct.toFixed(1)}%
               </p>
-              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+              <div
+                className={`mt-1 w-full overflow-hidden rounded-full ${
+                  isVibrant ? 'h-2 border border-slate-900 bg-slate-100' : 'h-1.5 bg-slate-200'
+                }`}
+              >
                 <div
                   className={`h-full rounded-full ${barColor(lv.pct)}`}
                   style={{ width: `${Math.min(100, lv.pct)}%` }}
                 />
               </div>
-              <p className="mt-1 text-[10px] tabular-nums text-slate-500">
+              <p className="mt-1 text-[10px] font-semibold tabular-nums text-slate-600">
                 {lv.voted.toLocaleString()} / {lv.total.toLocaleString()} คน
               </p>
             </div>
@@ -94,12 +114,22 @@ export default function ClassroomTurnoutChart({ classrooms, compact = false }: P
 
       {/* ตัวสลับโหมดกราฟ */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-[11px] font-semibold">
+        <div
+          className={`inline-flex rounded-xl p-0.5 text-[11px] ${
+            isVibrant
+              ? 'border-2 border-slate-900 bg-white font-black block-shadow-sm'
+              : 'border border-slate-200 bg-white font-semibold'
+          }`}
+        >
           <button
             type="button"
             onClick={() => setMode('percent')}
             className={`rounded-lg px-3 py-1.5 transition ${
-              mode === 'percent' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
+              mode === 'percent'
+                ? isVibrant
+                  ? 'bg-[#6D28D9] text-white'
+                  : 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:bg-slate-50'
             }`}
           >
             ร้อยละการใช้สิทธิ์
@@ -108,7 +138,11 @@ export default function ClassroomTurnoutChart({ classrooms, compact = false }: P
             type="button"
             onClick={() => setMode('count')}
             className={`rounded-lg px-3 py-1.5 transition ${
-              mode === 'count' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
+              mode === 'count'
+                ? isVibrant
+                  ? 'bg-[#6D28D9] text-white'
+                  : 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:bg-slate-50'
             }`}
           >
             จำนวนคน

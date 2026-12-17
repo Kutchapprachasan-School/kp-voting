@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { isAdminAuthenticated } from '@/lib/admin-auth';
+import { fetchScoreboardPayload } from '@/lib/scoreboard-data';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,44 +52,17 @@ export async function GET(req: Request) {
     );
   }
 
-  const [scoresRes, totalVotersRes, votedRes] = await Promise.all([
-    supabaseAdmin
-      .from('candidate_scores')
-      .select('id, candidate_no, name, image_url, total_votes')
-      .eq('event_id', event.id)
-      .order('total_votes', { ascending: false })
-      .order('candidate_no', { ascending: true }),
-    supabaseAdmin
-      .from('eligible_voters')
-      .select('id', { count: 'exact', head: true })
-      .eq('event_id', event.id),
-    supabaseAdmin
-      .from('eligible_voters')
-      .select('id', { count: 'exact', head: true })
-      .eq('event_id', event.id)
-      .eq('has_voted', true),
-  ]);
+  const payload = await fetchScoreboardPayload({
+    id: event.id,
+    title: event.title,
+    slug: event.slug,
+    is_open: event.is_open,
+  });
 
-  return NextResponse.json(
-    {
-      event: {
-        id: event.id,
-        title: event.title,
-        slug: event.slug,
-        is_open: event.is_open,
-      },
-      scores: scoresRes.data ?? [],
-      stats: {
-        totalVoters: totalVotersRes.count ?? 0,
-        votedCount: votedRes.count ?? 0,
-      },
-      updatedAt: new Date().toISOString(),
+  return NextResponse.json(payload, {
+    headers: {
+      // ห้าม cache สาธารณะเมื่อแอดมินเป็นคนเปิดดูตอนที่ยังไม่เปิดให้คนทั่วไปดู
+      'Cache-Control': event.show_scoreboard ? 's-maxage=3, stale-while-revalidate=2' : 'no-store',
     },
-    {
-      headers: {
-        // ห้าม cache สาธารณะเมื่อแอดมินเป็นคนเปิดดูตอนที่ยังไม่เปิดให้คนทั่วไปดู
-        'Cache-Control': event.show_scoreboard ? 's-maxage=3, stale-while-revalidate=2' : 'no-store',
-      },
-    }
-  );
+  });
 }

@@ -1,6 +1,8 @@
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getAppSettings } from '@/lib/app-settings';
 import { isAdminAuthenticated } from '@/lib/admin-auth';
+import { fetchClassroomTurnout } from '@/lib/scoreboard-data';
+import { syncEventExpiration } from '@/lib/event-timer';
 import AdminLoginForm from '@/components/AdminLoginForm';
 import AdminPanel from '@/components/AdminPanel';
 
@@ -73,7 +75,8 @@ export default async function AdminPage({
     );
   }
 
-  const [candidatesRes, totalVotersRes, votedRes, classroomRes] = await Promise.all([
+  const [timerState, candidatesRes, totalVotersRes, votedRes, classrooms] = await Promise.all([
+    syncEventExpiration(activeEvent),
     supabaseAdmin
       .from('candidate_scores')
       .select('id, candidate_no, name, detail, image_url, total_votes')
@@ -88,8 +91,14 @@ export default async function AdminPage({
       .select('id', { count: 'exact', head: true })
       .eq('event_id', activeEvent.id)
       .eq('has_voted', true),
-    supabaseAdmin.rpc('get_classroom_turnout', { p_event_id: activeEvent.id }),
+    fetchClassroomTurnout(activeEvent.id),
   ]);
+
+  const syncedActiveEvent = {
+    ...activeEvent,
+    is_open: timerState.isOpen,
+    closesAt: timerState.closesAt,
+  };
 
   const candidates = (candidatesRes.data ?? []).map((row) => ({
     id: String(row.id),
@@ -100,27 +109,15 @@ export default async function AdminPage({
     total_votes: Number(row.total_votes ?? 0),
   }));
 
-  const classrooms = ((classroomRes.data ?? []) as Record<string, unknown>[])
-    .map((row) => ({
-      classroom: String(row.classroom ?? 'ไม่ระบุห้องเรียน'),
-      total_students: Number(row.total_students ?? 0),
-      voted_count: Number(row.voted_count ?? 0),
-      not_voted_count: Number(row.not_voted_count ?? 0),
-      turnout_percent: Number(row.turnout_percent ?? 0),
-    }))
-    .sort((a, b) => {
-      if (a.classroom === 'ไม่ระบุห้องเรียน') return 1;
-      if (b.classroom === 'ไม่ระบุห้องเรียน') return -1;
-      return a.classroom.localeCompare(b.classroom, 'th', { numeric: true });
-    });
-
   const totalVotes = candidates.reduce((sum, c) => sum + c.total_votes, 0);
 
   return (
     <AdminPanel
-      key={activeEvent.id}
-      events={allEvents}
-      activeEvent={activeEvent}
+      key={syncedActiveEvent.id}
+      events={allEvents.map((ev) =>
+        ev.id === syncedActiveEvent.id ? { ...ev, is_open: syncedActiveEvent.is_open } : ev
+      )}
+      activeEvent={syncedActiveEvent}
       candidates={candidates}
       classrooms={classrooms}
       schoolSettings={schoolSettings}

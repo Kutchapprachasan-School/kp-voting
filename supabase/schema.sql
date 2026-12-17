@@ -11,12 +11,14 @@ create table if not exists public.events (
   slug text unique not null,
   is_open boolean not null default true,
   show_scoreboard boolean not null default false,
+  closes_at timestamptz,
   created_at timestamptz not null default now()
 );
 
--- รองรับอัปเกรดตารางเดิมที่ยังไม่มีคอลัมน์ slug หรือ show_scoreboard
+-- รองรับอัปเกรดตารางเดิมที่ยังไม่มีคอลัมน์ slug, show_scoreboard หรือ closes_at
 alter table public.events add column if not exists slug text unique;
 alter table public.events add column if not exists show_scoreboard boolean not null default false;
+alter table public.events add column if not exists closes_at timestamptz;
 update public.events
 set slug = 'event-' || substr(id::text, 1, 6)
 where slug is null;

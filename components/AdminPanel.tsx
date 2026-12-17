@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import * as XLSX from 'xlsx';
@@ -8,6 +8,7 @@ import {
   BarChart3,
   CheckCircle2,
   ChevronDown,
+  Clock,
   Download,
   ExternalLink,
   Eye,
@@ -29,6 +30,7 @@ import {
   createEventAction,
   importCandidatesAction,
   importVotersAction,
+  setEventCountdownAction,
   toggleEventStatusAction,
   toggleScoreboardVisibilityAction,
   type ClassroomTurnoutRow,
@@ -70,6 +72,7 @@ type EventItem = {
   slug: string;
   is_open: boolean;
   show_scoreboard: boolean;
+  closesAt?: string | null;
 };
 type CandidateRow = { candidate_no: number; name: string; detail?: string; image_url?: string };
 type VoterRow = { student_id: string; verify_code?: string; classroom?: string };
@@ -103,6 +106,9 @@ export default function AdminPanel({
   const [schoolSettings, setSchoolSettings] = useState<AppSettings>(initialSchoolSettings);
   const [isOpen, setIsOpen] = useState(activeEvent?.is_open ?? false);
   const [showScoreboard, setShowScoreboard] = useState(activeEvent?.show_scoreboard ?? false);
+  const [closesAt, setClosesAt] = useState<string | null>(activeEvent?.closesAt ?? null);
+  const [customCloseAt, setCustomCloseAt] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [tab, setTab] = useState<'candidates' | 'voters'>('candidates');
   const [activeNav, setActiveNav] = useState<AdminSection>(() =>
     VALID_SECTIONS.includes(initialSection as AdminSection)
@@ -128,6 +134,33 @@ export default function AdminPanel({
   const [busy, setBusy] = useState(false);
 
   const otherEvents = events.filter((e) => e.id !== activeEvent?.id);
+
+  useEffect(() => {
+    if (!closesAt || !isOpen) return;
+    setNowMs(Date.now());
+    const tick = setInterval(() => {
+      const now = Date.now();
+      setNowMs(now);
+      if (now >= Date.parse(closesAt)) {
+        setIsOpen(false);
+        setClosesAt(null);
+        setStatusMsg('ครบกำหนดเวลาแล้ว ระบบปิดรับโหวตอัตโนมัติ');
+        router.refresh();
+      }
+    }, 1000);
+    return () => clearInterval(tick);
+  }, [closesAt, isOpen, router]);
+
+  const countdownText = (() => {
+    if (!closesAt || !isOpen) return null;
+    const diff = Math.max(0, Date.parse(closesAt) - nowMs);
+    const totalSec = Math.ceil(diff / 1000);
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  })();
   const notVotedCount = Math.max(0, stats.totalVoters - stats.votedCount);
   const turnoutPercent =
     stats.totalVoters > 0
@@ -247,12 +280,33 @@ export default function AdminPanel({
     const res = await toggleEventStatusAction(pin, activeEvent.id, nextState);
     if (res.success) {
       setIsOpen(nextState);
+      if (!nextState) setClosesAt(null);
       setStatusMsg(nextState ? 'เปิดรับโหวตเรียบร้อยแล้ว' : 'ปิดรับโหวตเรียบร้อยแล้ว');
       router.refresh();
     } else {
       setStatusMsg(`ผิดพลาด: ${res.error}`);
     }
     setBusy(false);
+  }
+
+  async function handleSetCountdown(targetIso: string | null, label?: string) {
+    if (!activeEvent) return;
+    setBusy(true);
+    setStatusMsg(null);
+    const res = await setEventCountdownAction(pin, activeEvent.id, targetIso);
+    setBusy(false);
+    if (!res.success) {
+      setStatusMsg(`ผิดพลาด: ${res.error}`);
+      return;
+    }
+    setClosesAt(res.closesAt);
+    if (res.closesAt) {
+      setIsOpen(true);
+      setStatusMsg(label ? `ตั้งเวลาปิดรับโหวตอัตโนมัติ (${label}) และเปิดรับโหวตแล้ว` : 'ตั้งเวลาปิดรับโหวตอัตโนมัติเรียบร้อยแล้ว');
+    } else {
+      setStatusMsg('ยกเลิกการตั้งเวลาปิดรับโหวตอัตโนมัติแล้ว');
+    }
+    router.refresh();
   }
 
   async function handleToggleScoreboard() {
@@ -512,20 +566,28 @@ export default function AdminPanel({
                 </select>
 
                 {activeEvent && (
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
-                      isOpen
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                        : 'border-rose-200 bg-rose-50 text-rose-700'
-                    }`}
-                  >
+                  <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={`h-2 w-2 rounded-full ${
-                        isOpen ? 'animate-pulse bg-emerald-500' : 'bg-rose-500'
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+                        isOpen
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                          : 'border-rose-200 bg-rose-50 text-rose-700'
                       }`}
-                    />
-                    {isOpen ? 'เปิดรับโหวต' : 'ปิดรับโหวต'}
-                  </span>
+                    >
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          isOpen ? 'animate-pulse bg-emerald-500' : 'bg-rose-500'
+                        }`}
+                      />
+                      {isOpen ? 'เปิดรับโหวต' : 'ปิดรับโหวต'}
+                    </span>
+                    {countdownText && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold tabular-nums text-amber-800">
+                        <Clock className="h-3 w-3" />
+                        ปิดใน {countdownText}
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
             )}
@@ -672,6 +734,89 @@ export default function AdminPanel({
                   </div>
                 )}
               </section>
+
+              {activeEvent && (
+                <section className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 sm:text-base">
+                        <Clock className="h-4 w-4 text-blue-600" />
+                        ตั้งเวลานับถอยหลังปิดรับโหวตอัตโนมัติ
+                      </h2>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        เมื่อครบกำหนด ระบบจะปิดรับโหวตอัตโนมัติและแสดงเวลานับถอยหลังในหน้า Live Scoreboard
+                      </p>
+                    </div>
+
+                    {countdownText && (
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-extrabold tabular-nums text-amber-900">
+                          <Clock className="h-3.5 w-3.5" />
+                          เหลือ {countdownText}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleSetCountdown(null)}
+                          className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+                        >
+                          ยกเลิกเวลา
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-600">ตั้งเวลาด่วน:</span>
+                    {[5, 10, 15, 30, 60].map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          handleSetCountdown(
+                            new Date(Date.now() + mins * 60_000).toISOString(),
+                            `${mins} นาที`
+                          )
+                        }
+                        className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:border-blue-300 hover:bg-blue-50 disabled:opacity-50"
+                      >
+                        +{mins} นาที
+                      </button>
+                    ))}
+                  </div>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!customCloseAt) return;
+                      handleSetCountdown(new Date(customCloseAt).toISOString());
+                    }}
+                    className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3"
+                  >
+                    <label
+                      htmlFor="custom-close-at"
+                      className="text-xs font-semibold text-slate-600"
+                    >
+                      หรือกำหนดวันเวลาปิดเอง:
+                    </label>
+                    <input
+                      id="custom-close-at"
+                      type="datetime-local"
+                      value={customCloseAt}
+                      onChange={(e) => setCustomCloseAt(e.target.value)}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 outline-none focus:border-blue-500"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy || !customCloseAt}
+                      className="rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      ตั้งเวลาปิด
+                    </button>
+                  </form>
+                </section>
+              )}
 
               {activeEvent && (
                 <EventDangerZone

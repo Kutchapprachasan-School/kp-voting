@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ChevronRight, ShieldCheck, Sparkles } from 'lucide-react';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getAppSettings } from '@/lib/app-settings';
+import { syncEventExpiration } from '@/lib/event-timer';
 import SchoolBrand from '@/components/SchoolBrand';
 
 export const dynamic = 'force-dynamic';
@@ -14,7 +15,7 @@ const EVENT_ACCENTS = [
 ] as const;
 
 export default async function HomePage() {
-  const [{ data: events }, settings] = await Promise.all([
+  const [{ data: rawEvents }, settings] = await Promise.all([
     supabaseAdmin
       .from('events')
       .select('id, title, slug, is_open')
@@ -22,6 +23,14 @@ export default async function HomePage() {
       .order('created_at', { ascending: false }),
     getAppSettings(),
   ]);
+
+  const events = await Promise.all(
+    (rawEvents ?? []).map(async (ev) => {
+      if (!ev.is_open) return ev;
+      const timer = await syncEventExpiration(ev);
+      return { ...ev, is_open: timer.isOpen };
+    })
+  );
 
   return (
     <div className="bg-vibrant-dots min-h-screen text-slate-900">

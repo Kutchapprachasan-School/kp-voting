@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Lock } from 'lucide-react';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { isAdminAuthenticated } from '@/lib/admin-auth';
+import { fetchScoreboardPayload } from '@/lib/scoreboard-data';
 import LiveScoreboard from '@/components/LiveScoreboard';
 
 export const dynamic = 'force-dynamic';
@@ -74,40 +75,12 @@ export default async function ScoreboardPage() {
     );
   }
 
-  const [scoresRes, totalVotersRes, votedRes] = await Promise.all([
-    supabaseAdmin
-      .from('candidate_scores')
-      .select('id, candidate_no, name, image_url, total_votes')
-      .eq('event_id', event.id)
-      .order('total_votes', { ascending: false })
-      .order('candidate_no', { ascending: true }),
-    supabaseAdmin
-      .from('eligible_voters')
-      .select('id', { count: 'exact', head: true })
-      .eq('event_id', event.id),
-    supabaseAdmin
-      .from('eligible_voters')
-      .select('id', { count: 'exact', head: true })
-      .eq('event_id', event.id)
-      .eq('has_voted', true),
-  ]);
+  const initialData = await fetchScoreboardPayload({
+    id: event.id,
+    title: event.title,
+    slug: event.slug,
+    is_open: event.is_open,
+  });
 
-  return (
-    <LiveScoreboard
-      initialData={{
-        event: {
-          id: event.id,
-          title: event.title,
-          slug: event.slug,
-          is_open: event.is_open,
-        },
-        scores: scoresRes.data ?? [],
-        stats: {
-          totalVoters: totalVotersRes.count ?? 0,
-          votedCount: votedRes.count ?? 0,
-        },
-        updatedAt: new Date().toISOString(),
-      }}
-    />
-  );
+  return <LiveScoreboard initialData={initialData} />;
 }

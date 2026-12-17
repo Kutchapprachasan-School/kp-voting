@@ -8,6 +8,7 @@ import {
   setAdminSessionCookie,
   verifyAdminPin,
 } from '@/lib/admin-auth';
+import { getEventClosesAt, setEventClosesAt } from '@/lib/event-timer';
 
 // 1. ส่งผลโหวตผ่าน RPC cast_vote
 export async function submitVoteAction(input: {
@@ -21,6 +22,15 @@ export async function submitVoteAction(input: {
 
   if (!studentId) {
     return { success: false, error: 'กรุณากรอกรหัสนักเรียน' };
+  }
+
+  // ตรวจเวลาปิดโหวตอัตโนมัติ (ถ้าครบกำหนดแล้วให้ปิดรับโหวตทันที)
+  const closesAt = await getEventClosesAt(input.eventId);
+  if (closesAt && Date.now() >= Date.parse(closesAt)) {
+    await supabaseAdmin.from('events').update({ is_open: false }).eq('id', input.eventId);
+    await setEventClosesAt(input.eventId, null).catch(() => {});
+    revalidatePath('/', 'layout');
+    return { success: false, error: 'หมดเวลาการโหวตแล้ว ระบบปิดรับโหวตอัตโนมัติ' };
   }
 
   const { data, error } = await supabaseAdmin.rpc('cast_vote', {
@@ -103,10 +113,49 @@ export async function toggleEventStatusAction(pin: string, eventId: string, isOp
       .eq('id', eventId);
 
     if (error) throw error;
+    if (!isOpen) {
+      await setEventClosesAt(eventId, null).catch(() => {});
+    }
     revalidatePath('/', 'layout');
     return { success: true };
   } catch (err) {
     return { success: false, error: (err as Error).message };
+  }
+}
+
+// 2b. ตั้งเวลาหรือยกเลิกการนับถอยหลังปิดรับโหวตอัตโนมัติ
+export async function setEventCountdownAction(
+  pin: string,
+  eventId: string,
+  closesAtIso: string | null
+) {
+  try {
+    await assertAdmin(pin);
+
+    if (!closesAtIso) {
+      await setEventClosesAt(eventId, null);
+      revalidatePath('/', 'layout');
+      return { success: true as const, closesAt: null };
+    }
+
+    const parsedMs = Date.parse(closesAtIso);
+    if (Number.isNaN(parsedMs) || parsedMs <= Date.now()) {
+      return {
+        success: false as const,
+        error: 'กรุณากำหนดเวลาปิดรับโหวตให้อยู่ในอนาคต',
+      };
+    }
+
+    const normalizedIso = new Date(parsedMs).toISOString();
+    await setEventClosesAt(eventId, normalizedIso);
+
+    // เปิดรับโหวตอัตโนมัติหากงานยังปิดอยู่เมื่อตั้งเวลานับถอยหลัง
+    await supabaseAdmin.from('events').update({ is_open: true }).eq('id', eventId);
+
+    revalidatePath('/', 'layout');
+    return { success: true as const, closesAt: normalizedIso };
+  } catch (err) {
+    return { success: false as const, error: (err as Error).message };
   }
 }
 
@@ -547,6 +596,7 @@ export async function deleteEventAction(
 
     const { error } = await supabaseAdmin.from('events').delete().eq('id', event.id);
     if (error) throw error;
+    await setEventClosesAt(event.id, null).catch(() => {});
 
     revalidatePath('/');
     revalidatePath('/admin');

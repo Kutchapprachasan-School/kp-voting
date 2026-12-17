@@ -24,24 +24,24 @@ const VIBRANT_PODIUM = {
     medalLabel: 'เหรียญทอง',
     block: 'bg-[#FFB800] text-slate-900',
     tagColor: 'text-[#FFB800]',
-    minH: 'min-h-[195px] sm:min-h-[250px]',
-    photo: 'h-16 w-16 sm:h-24 sm:w-24',
+    minH: 'min-h-[245px] sm:min-h-[325px] lg:min-h-[370px]',
+    photo: 'h-24 w-24 sm:h-36 sm:w-36 lg:h-44 lg:w-44',
   },
   2: {
     rankLabel: '2ND',
     medalLabel: 'เหรียญเงิน',
     block: 'bg-[#F472B6] text-slate-900',
     tagColor: 'text-[#EC4899]',
-    minH: 'min-h-[170px] sm:min-h-[215px]',
-    photo: 'h-14 w-14 sm:h-20 sm:w-20',
+    minH: 'min-h-[215px] sm:min-h-[285px] lg:min-h-[320px]',
+    photo: 'h-20 w-20 sm:h-32 sm:w-32 lg:h-36 lg:w-36',
   },
   3: {
     rankLabel: '3RD',
     medalLabel: 'เหรียญทองแดง',
     block: 'bg-[#22D3EE] text-slate-900',
     tagColor: 'text-[#06B6D4]',
-    minH: 'min-h-[150px] sm:min-h-[190px]',
-    photo: 'h-14 w-14 sm:h-20 sm:w-20',
+    minH: 'min-h-[195px] sm:min-h-[260px] lg:min-h-[290px]',
+    photo: 'h-20 w-20 sm:h-28 sm:w-28 lg:h-32 lg:w-32',
   },
 } as const;
 
@@ -196,7 +196,7 @@ export default function RankingBoard({ items, theme = 'light', variant = 'defaul
                   <div
                     key={c.id}
                     className={`flex min-w-0 flex-1 flex-col items-center ${
-                      rank === 1 ? 'max-w-[270px]' : 'max-w-[220px]'
+                      rank === 1 ? 'max-w-[310px]' : 'max-w-[260px]'
                     }`}
                   >
                     {/* ป้ายอันดับเหนือแท่น */}
@@ -231,7 +231,7 @@ export default function RankingBoard({ items, theme = 'light', variant = 'defaul
                       <div className="flex w-full flex-col items-center">
                         <div className="relative">
                           <div
-                            className={`overflow-hidden rounded-full border-2 border-slate-900 bg-white ${meta.photo}`}
+                            className={`overflow-hidden rounded-full border-[3px] border-slate-900 bg-white shadow-[3px_3px_0_0_#0F172A] ${meta.photo}`}
                           >
                             {c.image_url ? (
                               <img
@@ -240,17 +240,17 @@ export default function RankingBoard({ items, theme = 'light', variant = 'defaul
                                 className="h-full w-full object-cover object-top"
                               />
                             ) : (
-                              <div className="flex h-full items-center justify-center text-base font-black text-slate-500">
+                              <div className="flex h-full items-center justify-center text-lg font-black text-slate-500 sm:text-2xl">
                                 #{c.candidate_no}
                               </div>
                             )}
                           </div>
-                          <span className="absolute -right-2 -top-1 rounded-lg border-2 border-slate-900 bg-white px-1.5 py-0.5 text-[10px] font-black text-slate-900 shadow-[1.5px_1.5px_0_0_#0F172A] sm:text-xs">
+                          <span className="absolute -right-2 -top-1 rounded-lg border-2 border-slate-900 bg-white px-2 py-0.5 text-[11px] font-black text-slate-900 shadow-[2px_2px_0_0_#0F172A] sm:text-xs">
                             #{String(c.candidate_no).padStart(2, '0')}
                           </span>
                         </div>
 
-                        <p className="mt-2.5 line-clamp-2 w-full text-xs font-black leading-snug text-slate-900 sm:text-sm">
+                        <p className="mt-3 line-clamp-2 w-full text-xs font-black leading-snug text-slate-900 sm:text-base">
                           {c.name}
                         </p>
                         {c.detail && (
@@ -260,7 +260,7 @@ export default function RankingBoard({ items, theme = 'light', variant = 'defaul
                         )}
                       </div>
 
-                      <div className="mt-2.5 inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full border-2 border-slate-900 bg-white px-2.5 py-1 text-[11px] font-black tabular-nums text-slate-900 shadow-[2px_2px_0_0_#0F172A] sm:px-3 sm:text-xs">
+                      <div className="mt-3 inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full border-2 border-slate-900 bg-white px-2.5 py-1 text-[11px] font-black tabular-nums text-slate-900 shadow-[2px_2px_0_0_#0F172A] sm:px-3.5 sm:py-1.5 sm:text-sm">
                         <span>{c.total_votes.toLocaleString()}</span>
                         <span className="font-bold text-slate-600">
                           ({pct(c.total_votes, totalVotes)}%)
