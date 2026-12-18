@@ -461,10 +461,10 @@ export async function updateCandidateAction(
   }
 }
 
-// 10. ลบผู้เข้าประกวดรายคนอย่างปลอดภัย (ป้องกันยอดโหวตไม่ตรงกับยอดผู้มาใช้สิทธิ์)
+// 10. ลบผู้เข้าประกวดรายคนอย่างปลอดภัย (คืนสิทธิ์ผู้โหวตหากมีคะแนนทดสอบเมื่อปิดโหวตแล้ว)
 export async function deleteCandidateAction(
   pin: string,
-  input: { eventId: string; eventSlug: string; candidateId: string }
+  input: { eventId: string; eventSlug: string; candidateId: string; forceWithVotes?: boolean }
 ) {
   try {
     await assertAdmin(pin);
@@ -475,20 +475,38 @@ export async function deleteCandidateAction(
       .eq('id', input.eventId)
       .single();
 
-    if (event?.is_open) {
-      return { success: false, error: 'กรุณาปิดรับโหวตก่อนลบรายชื่อผู้เข้าประกวด' };
-    }
-
     const { count: voteCount } = await supabaseAdmin
       .from('votes')
       .select('id', { count: 'exact', head: true })
       .eq('candidate_id', input.candidateId);
 
     if ((voteCount ?? 0) > 0) {
-      return {
-        success: false,
-        error: `ผู้เข้าประกวดนี้มีคะแนนโหวตแล้ว ${voteCount} คะแนน หากเป็นคะแนนทดสอบให้กด "ล้างคะแนนทดสอบ" ก่อนลบรายชื่อ`,
-      };
+      if (event?.is_open) {
+        return {
+          success: false,
+          error: `ผู้เข้าประกวดนี้มีคะแนนโหวตแล้ว ${voteCount} คะแนน กรุณาปิดรับโหวตก่อนลบรายชื่อ`,
+        };
+      }
+      if (!input.forceWithVotes) {
+        return {
+          success: false,
+          error: `ผู้เข้าประกวดนี้มีคะแนนโหวตแล้ว ${voteCount} คะแนน กรุณายืนยันการลบคะแนนของเบอร์นี้`,
+        };
+      }
+
+      // คืนสิทธิ์ให้นักเรียนที่โหวตเบอร์นี้กลับมาโหวตใหม่ได้
+      const { data: affectedVotes } = await supabaseAdmin
+        .from('votes')
+        .select('voter_id')
+        .eq('candidate_id', input.candidateId);
+
+      const voterIds = (affectedVotes ?? []).map((v) => String(v.voter_id)).filter(Boolean);
+      if (voterIds.length > 0) {
+        await supabaseAdmin
+          .from('eligible_voters')
+          .update({ has_voted: false, voted_at: null })
+          .in('id', voterIds);
+      }
     }
 
     const { data: candidate } = await supabaseAdmin
@@ -517,6 +535,68 @@ export async function deleteCandidateAction(
     return { success: true };
   } catch (err) {
     return { success: false, error: (err as Error).message };
+  }
+}
+
+// 10b. ล้างรายชื่อผู้เข้าประกวดทั้งหมดในงาน
+export async function deleteAllCandidatesAction(
+  pin: string,
+  input: { eventId: string; eventSlug: string; forceWithVotes?: boolean }
+) {
+  try {
+    await assertAdmin(pin);
+
+    const [{ data: event }, { count: voteCount }] = await Promise.all([
+      supabaseAdmin.from('events').select('is_open').eq('id', input.eventId).single(),
+      supabaseAdmin
+        .from('votes')
+        .select('id', { count: 'exact', head: true })
+        .eq('event_id', input.eventId),
+    ]);
+
+    if ((voteCount ?? 0) > 0) {
+      if (event?.is_open) {
+        return {
+          success: false as const,
+          error: `งานนี้มีคะแนนโหวตแล้ว ${voteCount} คะแนน กรุณาปิดรับโหวตก่อนล้างรายชื่อผู้เข้าประกวด`,
+        };
+      }
+      if (!input.forceWithVotes) {
+        return {
+          success: false as const,
+          error: `งานนี้มีคะแนนโหวตแล้ว ${voteCount} คะแนน กรุณายืนยันการล้างคะแนนและผู้เข้าประกวด`,
+        };
+      }
+
+      await supabaseAdmin
+        .from('eligible_voters')
+        .update({ has_voted: false, voted_at: null })
+        .eq('event_id', input.eventId)
+        .eq('has_voted', true);
+    }
+
+    const { data: files } = await supabaseAdmin.storage
+      .from('candidates')
+      .list(input.eventId, { limit: 1000 });
+
+    if (files && files.length > 0) {
+      const paths = files.map((f) => `${input.eventId}/${f.name}`);
+      await supabaseAdmin.storage.from('candidates').remove(paths);
+    }
+
+    const { error } = await supabaseAdmin
+      .from('candidates')
+      .delete()
+      .eq('event_id', input.eventId);
+
+    if (error) throw error;
+
+    revalidatePath('/admin');
+    revalidatePath(`/vote/${input.eventSlug}`);
+    revalidatePath(`/scoreboard/${input.eventSlug}`);
+    return { success: true as const };
+  } catch (err) {
+    return { success: false as const, error: (err as Error).message };
   }
 }
 
@@ -617,22 +697,22 @@ export type VoterRecord = {
   voted_at: string | null;
 };
 
-// 13. ค้นหาสถานะรหัสนักเรียน (รองรับทั้งพิมพ์เต็มรหัสและพิมพ์บางส่วน)
+// 13. ค้นหาสถานะรหัสนักเรียน หรือห้องเรียน
 export async function lookupVoterAction(pin: string, eventId: string, query: string) {
   try {
     await assertAdmin(pin);
-    const cleanQuery = query.trim().replace(/[%_]/g, '');
+    const cleanQuery = query.trim().replace(/[%_,()]/g, '');
     if (!cleanQuery) {
-      return { success: false as const, error: 'กรุณากรอกรหัสนักเรียนที่ต้องการค้นหา' };
+      return { success: false as const, error: 'กรุณากรอกรหัสนักเรียนหรือชื่อห้องเรียนที่ต้องการค้นหา' };
     }
 
     const { data, error } = await supabaseAdmin
       .from('eligible_voters')
       .select('id, student_id, verify_code, classroom, has_voted, voted_at')
       .eq('event_id', eventId)
-      .ilike('student_id', `%${cleanQuery}%`)
+      .or(`student_id.ilike.%${cleanQuery}%,classroom.ilike.%${cleanQuery}%`)
       .order('student_id', { ascending: true })
-      .limit(10);
+      .limit(20);
 
     if (error) throw error;
 
@@ -640,6 +720,142 @@ export async function lookupVoterAction(pin: string, eventId: string, query: str
       success: true as const,
       voters: (data ?? []) as VoterRecord[],
     };
+  } catch (err) {
+    return { success: false as const, error: (err as Error).message };
+  }
+}
+
+// 13b. ลบรายชื่อนักเรียนรายคน
+export async function deleteSingleVoterAction(
+  pin: string,
+  input: { eventId: string; voterId: string }
+) {
+  try {
+    await assertAdmin(pin);
+
+    const [{ data: event }, { data: voter }] = await Promise.all([
+      supabaseAdmin.from('events').select('is_open').eq('id', input.eventId).single(),
+      supabaseAdmin
+        .from('eligible_voters')
+        .select('id, student_id, has_voted')
+        .eq('id', input.voterId)
+        .eq('event_id', input.eventId)
+        .single(),
+    ]);
+
+    if (!voter) {
+      return { success: false as const, error: 'ไม่พบรายชื่อนักเรียนนี้ในระบบ' };
+    }
+
+    if (voter.has_voted && event?.is_open) {
+      return {
+        success: false as const,
+        error: `รหัส ${voter.student_id} ใช้สิทธิ์โหวตแล้ว กรุณาปิดรับโหวตก่อนลบรายชื่อ`,
+      };
+    }
+
+    const { error } = await supabaseAdmin
+      .from('eligible_voters')
+      .delete()
+      .eq('id', input.voterId)
+      .eq('event_id', input.eventId);
+
+    if (error) throw error;
+
+    revalidatePath('/admin');
+    revalidatePath('/scoreboard');
+    return { success: true as const, studentId: voter.student_id };
+  } catch (err) {
+    return { success: false as const, error: (err as Error).message };
+  }
+}
+
+// 13c. ลบรายชื่อนักเรียนยกห้องเรียน
+export async function deleteVotersByClassroomAction(
+  pin: string,
+  input: { eventId: string; classroom: string }
+) {
+  try {
+    await assertAdmin(pin);
+    const classroom = input.classroom.trim();
+    if (!classroom) {
+      return { success: false as const, error: 'กรุณาเลือกห้องเรียนที่ต้องการลบ' };
+    }
+
+    const isUnassigned = classroom === 'ไม่ระบุห้องเรียน';
+    const { data: event } = await supabaseAdmin
+      .from('events')
+      .select('is_open')
+      .eq('id', input.eventId)
+      .single();
+
+    const votedQuery = supabaseAdmin
+      .from('eligible_voters')
+      .select('id', { count: 'exact', head: true })
+      .eq('event_id', input.eventId)
+      .eq('has_voted', true);
+
+    const { count: votedCount } = isUnassigned
+      ? await votedQuery.or('classroom.is.null,classroom.eq.')
+      : await votedQuery.eq('classroom', classroom);
+
+    if ((votedCount ?? 0) > 0 && event?.is_open) {
+      return {
+        success: false as const,
+        error: `ห้อง ${classroom} มีนักเรียนโหวตแล้ว ${votedCount} คน กรุณาปิดรับโหวตก่อนลบรายชื่อ`,
+      };
+    }
+
+    const deleteQuery = supabaseAdmin
+      .from('eligible_voters')
+      .delete({ count: 'exact' })
+      .eq('event_id', input.eventId);
+
+    const { count: deletedCount, error } = isUnassigned
+      ? await deleteQuery.or('classroom.is.null,classroom.eq.')
+      : await deleteQuery.eq('classroom', classroom);
+
+    if (error) throw error;
+
+    revalidatePath('/admin');
+    revalidatePath('/scoreboard');
+    return { success: true as const, count: deletedCount ?? 0 };
+  } catch (err) {
+    return { success: false as const, error: (err as Error).message };
+  }
+}
+
+// 13d. ล้างรายชื่อนักเรียนทั้งหมดในงาน
+export async function deleteAllVotersAction(pin: string, input: { eventId: string }) {
+  try {
+    await assertAdmin(pin);
+
+    const [{ data: event }, { count: votedCount }] = await Promise.all([
+      supabaseAdmin.from('events').select('is_open').eq('id', input.eventId).single(),
+      supabaseAdmin
+        .from('eligible_voters')
+        .select('id', { count: 'exact', head: true })
+        .eq('event_id', input.eventId)
+        .eq('has_voted', true),
+    ]);
+
+    if ((votedCount ?? 0) > 0 && event?.is_open) {
+      return {
+        success: false as const,
+        error: `มีนักเรียนโหวตแล้ว ${votedCount} คน กรุณาปิดรับโหวตก่อนล้างรายชื่อนักเรียนทั้งหมด`,
+      };
+    }
+
+    const { count: deletedCount, error } = await supabaseAdmin
+      .from('eligible_voters')
+      .delete({ count: 'exact' })
+      .eq('event_id', input.eventId);
+
+    if (error) throw error;
+
+    revalidatePath('/admin');
+    revalidatePath('/scoreboard');
+    return { success: true as const, count: deletedCount ?? 0 };
   } catch (err) {
     return { success: false as const, error: (err as Error).message };
   }

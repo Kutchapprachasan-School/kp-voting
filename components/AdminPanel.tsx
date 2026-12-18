@@ -1100,7 +1100,13 @@ export default function AdminPanel({
               </div>
 
               <div className="xl:col-span-7">
-                <VoterHelpDesk pin={pin} eventId={activeEvent.id} />
+                <VoterHelpDesk
+                  pin={pin}
+                  eventId={activeEvent.id}
+                  classrooms={classrooms}
+                  totalVoters={stats.totalVoters}
+                  isOpen={isOpen}
+                />
               </div>
             </div>
           ) : activeNav === 'stats' ? (

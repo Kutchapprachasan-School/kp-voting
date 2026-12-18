@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   addSingleCandidateAction,
+  deleteAllCandidatesAction,
   deleteCandidateAction,
   updateCandidateAction,
   uploadCandidateImageAction,
@@ -201,12 +202,20 @@ export default function CandidateManager({
   }
 
   async function handleDelete(c: ManagedCandidate) {
-    if (isOpen) return setMsg({ type: 'err', text: 'กรุณาปิดรับโหวตก่อนลบรายชื่อผู้เข้าประกวด' });
+    if (c.total_votes > 0 && isOpen) {
+      setMsg({
+        type: 'err',
+        text: `หมายเลข ${c.candidate_no} มีคะแนนโหวตแล้ว ${c.total_votes} คะแนน กรุณาปิดรับโหวตก่อนลบรายชื่อ`,
+      });
+      return;
+    }
 
-    const confirmed = window.confirm(
-      `ยืนยันการลบผู้เข้าประกวด "หมายเลข ${c.candidate_no} — ${c.name}" หรือไม่?`
-    );
-    if (!confirmed) return;
+    const promptText =
+      c.total_votes > 0
+        ? `หมายเลข ${c.candidate_no} — ${c.name} มีคะแนนโหวต ${c.total_votes} คะแนน\nหากลบ ระบบจะลบคะแนนของเบอร์นี้และคืนสิทธิ์ให้นักเรียนที่โหวตเบอร์นี้ด้วย ยืนยันหรือไม่?`
+        : `ยืนยันการลบผู้เข้าประกวด "หมายเลข ${c.candidate_no} — ${c.name}" หรือไม่?`;
+
+    if (!window.confirm(promptText)) return;
 
     setBusyId(c.id);
     setMsg(null);
@@ -215,6 +224,7 @@ export default function CandidateManager({
       eventId,
       eventSlug,
       candidateId: c.id,
+      forceWithVotes: c.total_votes > 0,
     });
     setBusyId(null);
 
@@ -225,6 +235,43 @@ export default function CandidateManager({
 
     setCandidates((prev) => prev.filter((item) => item.id !== c.id));
     setMsg({ type: 'ok', text: `ลบหมายเลข ${c.candidate_no} (${c.name}) เรียบร้อยแล้ว` });
+    router.refresh();
+  }
+
+  async function handleDeleteAllCandidates() {
+    if (!candidates.length) return;
+    const totalVotes = candidates.reduce((sum, c) => sum + c.total_votes, 0);
+    if (totalVotes > 0 && isOpen) {
+      setMsg({
+        type: 'err',
+        text: `งานนี้มีคะแนนโหวตแล้ว ${totalVotes} คะแนน กรุณาปิดรับโหวตก่อนล้างรายชื่อผู้เข้าประกวดทั้งหมด`,
+      });
+      return;
+    }
+
+    const promptText =
+      totalVotes > 0
+        ? `ยืนยันลบรายชื่อผู้เข้าประกวดทั้งหมด (${candidates.length} รายการ) หรือไม่?\nคะแนนโหวต ${totalVotes} คะแนนจะถูกล้างและคืนสิทธิ์ให้นักเรียนทุกคน`
+        : `ยืนยันลบรายชื่อผู้เข้าประกวดทั้งหมด (${candidates.length} รายการ) และรูปภาพทั้งหมดหรือไม่?`;
+
+    if (!window.confirm(promptText)) return;
+
+    setBusyId('__all__');
+    setMsg(null);
+    const res = await deleteAllCandidatesAction(pin, {
+      eventId,
+      eventSlug,
+      forceWithVotes: totalVotes > 0,
+    });
+    setBusyId(null);
+
+    if (!res.success) {
+      setMsg({ type: 'err', text: res.error || 'ล้างรายชื่อไม่สำเร็จ' });
+      return;
+    }
+
+    setCandidates([]);
+    setMsg({ type: 'ok', text: 'ล้างรายชื่อผู้เข้าประกวดทั้งหมดเรียบร้อยแล้ว' });
     router.refresh();
   }
 
@@ -424,6 +471,20 @@ export default function CandidateManager({
                     <span>นำเข้าจาก Excel</span>
                   </button>
                 )}
+                {candidates.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={busyId === '__all__'}
+                    onClick={() => {
+                      setToolsOpen(false);
+                      handleDeleteAllCandidates();
+                    }}
+                    className="mt-1 flex w-full items-center gap-2 border-t border-slate-100 rounded-xl px-3 py-2 text-left text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>{busyId === '__all__' ? 'กำลังล้าง...' : 'ล้างผู้สมัครทั้งหมด'}</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -587,20 +648,18 @@ export default function CandidateManager({
                           <span>แก้ไขข้อมูล</span>
                         </button>
 
-                        {!isOpen && (
-                          <button
-                            type="button"
-                            disabled={busyId === c.id}
-                            onClick={() => {
-                              setOpenMenuId(null);
-                              handleDelete(c);
-                            }}
-                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>{busyId === c.id ? 'กำลังลบ...' : 'ลบผู้สมัคร'}</span>
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          disabled={busyId === c.id}
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            handleDelete(c);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>{busyId === c.id ? 'กำลังลบ...' : 'ลบผู้สมัคร'}</span>
+                        </button>
                       </div>
                     )}
                   </div>
